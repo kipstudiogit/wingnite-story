@@ -24,14 +24,18 @@ export function useEnterpriseVault(
   const verificationResult = shallowRef<VaultVerificationResult | null>(null);
   const vaultError = ref<string | null>(null);
 
+  let snapshotRequest = 0;
+  let statusRequest = 0;
+
   async function loadVaultStatus(): Promise<void> {
+    const request = ++statusRequest;
+    const projectId = projectIdGetter();
     vaultError.value = null;
     try {
-      vaultStatus.value = await invoke<VaultStatus>("vault_get_status", {
-        projectId: projectIdGetter(),
-      });
+      const status = await invoke<VaultStatus>("vault_get_status", { projectId });
+      if (request === statusRequest && projectId === projectIdGetter()) vaultStatus.value = status;
     } catch (err) {
-      vaultError.value = String(err);
+      if (request === statusRequest && projectId === projectIdGetter()) vaultError.value = String(err);
     }
   }
 
@@ -109,19 +113,20 @@ export function useEnterpriseVault(
 
   async function loadSnapshots(explicitStoryId?: string): Promise<void> {
     const sid = explicitStoryId ?? storyIdGetter();
-    if (!sid) {
-      snapshots.value = [];
-      return;
-    }
-    isLoadingSnapshots.value = true;
+    const project = projectIdGetter();
+    const request = ++snapshotRequest;
+    snapshots.value = [];
+    isLoadingSnapshots.value = Boolean(sid);
+    if (!sid) return;
     try {
-      snapshots.value = await invoke<SnapshotItem[]>("fetch_story_snapshots", {
-        storyId: sid,
-      });
-    } catch {
-      snapshots.value = [];
+      const rows = await invoke<SnapshotItem[]>("fetch_story_snapshots", { storyId: sid });
+      if (request === snapshotRequest && sid === storyIdGetter() && project === projectIdGetter()) {
+        snapshots.value = rows.filter((row) => row.storyId === sid && row.projectId === project);
+      }
+    } catch (err) {
+      if (request === snapshotRequest) vaultError.value = String(err);
     } finally {
-      isLoadingSnapshots.value = false;
+      if (request === snapshotRequest) isLoadingSnapshots.value = false;
     }
   }
 
@@ -139,7 +144,8 @@ export function useEnterpriseVault(
         title,
         content,
       });
-      snapshots.value = [item, ...snapshots.value];
+      if (storyId !== storyIdGetter() || item.projectId !== projectIdGetter()) return null;
+      snapshots.value = [item, ...snapshots.value.filter((row) => row.id !== item.id)];
       return item;
     } catch (err) {
       vaultError.value = String(err);

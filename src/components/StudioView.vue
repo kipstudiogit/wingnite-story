@@ -1,7 +1,7 @@
 <!-- Copyright (C) 2026 Kettle Ignition Power Studio (K. I. P. Studio) -->
 <!-- SPDX-License-Identifier: GPL-3.0-only -->
 <script setup lang="ts">
-import { ref, computed, watch, onMounted, onUnmounted } from "vue";
+import { ref, computed, watch, onUnmounted } from "vue";
 import { invoke } from "@tauri-apps/api/core";
 import type {
   EnterpriseStoryItem,
@@ -74,6 +74,7 @@ const {
   handleKeydownNavigation,
   inspectHoverWord,
   dismissHover,
+  closeSuggestions,
 } = useNarrativeLsp(() => projectId, () => storyId || "");
 
 const {
@@ -161,9 +162,13 @@ async function computeMetrics(text: string) {
 watch(
   () => [storyId, projectId],
   async ([nextStoryId]) => {
-    await initRopeSession(content.value, nextStoryId || "__draft__");
-    await loadVaultStatus();
-    await loadSnapshots(nextStoryId || "");
+    dismissHover();
+    closeSuggestions();
+    await Promise.all([
+      initRopeSession(content.value, nextStoryId || "__draft__"),
+      loadVaultStatus(),
+      loadSnapshots(nextStoryId || ""),
+    ]);
   },
   { immediate: true }
 );
@@ -243,20 +248,20 @@ function handleTextareaKeydown(e: KeyboardEvent) {
   }
 }
 
-async function confirmSuggestion(sug: typeof suggestions.value[0]) {
+function confirmSuggestion(sug: typeof suggestions.value[0]) {
   if (isVaultLocked.value) return;
   const el = textareaRef.value;
   const cursor = el ? el.selectionStart : content.value.length;
-  const { nextText, nextCursor, createdStory } = await applySuggestion(
+  const { nextText, nextCursor, createdStory } = applySuggestion(
     sug,
     content.value,
     cursor,
     operator
   );
-  if (createdStory) {
-    emit("entityCreated", createdStory);
-  }
   content.value = nextText;
+  void createdStory.then((story) => {
+    if (story && story.projectId === projectId) emit("entityCreated", story);
+  });
   vibrateLight();
   requestAnimationFrame(() => {
     if (el) {
@@ -315,7 +320,7 @@ async function handleCreateSnapshot() {
 }
 
 function handleRestoreSnapshot(snap: SnapshotItem) {
-  if (isVaultLocked.value) return;
+  if (isVaultLocked.value || snap.storyId !== storyId || snap.projectId !== projectId) return;
   title.value = snap.title;
   content.value = snap.content;
   vibrateSuccess();
@@ -370,10 +375,6 @@ function handlePreviewClick(e: MouseEvent) {
     vibrateSuccess();
   }
 }
-
-onMounted(() => {
-  loadVaultStatus();
-});
 
 onUnmounted(() => {
   if (parseDebounce) clearTimeout(parseDebounce);

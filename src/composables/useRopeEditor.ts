@@ -164,6 +164,7 @@ export function useRopeEditor(
   async function flushToStorage(
     title: string,
     category: string,
+    expectedRevision: number,
     operator = "Lead-Editor"
   ): Promise<EnterpriseStoryItem | null> {
     isSyncing.value = true;
@@ -179,6 +180,7 @@ export function useRopeEditor(
         title,
         category,
         operator,
+        expectedRevision,
       });
       revisionHash.value = saved.contentHash;
       return saved;

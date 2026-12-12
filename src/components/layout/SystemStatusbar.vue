@@ -9,12 +9,14 @@ const {
   totalSystemWords,
   currentRevision,
   syncError,
+  dirty,
 } = defineProps<{
   isSyncing: boolean;
   currentWords: number;
   totalSystemWords: number;
   currentRevision: number;
   syncError: string | null;
+  dirty: boolean;
 }>();
 
 const { t, formatNumber } = useI18n();
@@ -33,7 +35,7 @@ const { t, formatNumber } = useI18n();
       <span>{{ t("statusbar.revision") }}: <b>r{{ currentRevision }}</b></span>
     </div>
     <div class="status-right">
-      <span>{{ t("statusbar.versionLabel") }} • {{ syncError || (isSyncing ? t("statusbar.syncing") : t("statusbar.verified")) }}</span>
+      <span>{{ t("statusbar.versionLabel") }} • {{ syncError || (isSyncing ? t("statusbar.syncing") : dirty ? t("common.unsaved") : t("statusbar.verified")) }}</span>
     </div>
   </footer>
 </template>

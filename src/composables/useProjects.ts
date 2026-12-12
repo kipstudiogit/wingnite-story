@@ -43,7 +43,6 @@ export function useProjects() {
       };
       const saved = await invoke<ProjectItem>("mutate_project", { payload });
       projects.value.unshift(saved);
-      activeProjectId.value = saved.id;
       vibrateSuccess();
       return saved;
     } catch (err) {
@@ -96,7 +95,6 @@ export function useProjects() {
     try {
       await invoke("delete_project", { id });
       projects.value = projects.value.filter((p) => p.id !== id);
-      activeProjectId.value = projects.value[0]?.id || DEFAULT_PROJECT_ID;
       vibrateSuccess();
       return true;
     } catch (err) {

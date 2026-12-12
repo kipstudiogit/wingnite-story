@@ -7,6 +7,8 @@ import { DEFAULT_BOOK_WORD_GOAL, THEME_META_COLORS } from "./constants/app";
 import { useI18n } from "./i18n";
 import { useProjects } from "./composables/useProjects";
 import { useEnterpriseStory } from "./composables/useEnterpriseStory";
+import { useSceneSave } from "./composables/useSceneSave";
+import { forgetDraft } from "./composables/useDraftRecovery";
 import { useSprint } from "./composables/useSprint";
 import { useDevice } from "./composables/useDevice";
 import { useAppUpdater } from "./composables/useAppUpdater";
@@ -63,29 +65,26 @@ const {
 
 const {
   stories,
-  activeId,
-  currentTitle,
-  currentCategory,
-  currentContent,
-  currentRevision,
-  activeOperator,
+  editor,
   isSyncing,
-  isDirty,
-  syncError,
   currentWords,
   totalSystemWords,
   registerExternalStory,
   loadSystemStories,
   selectEnterpriseStory,
-  persistStoryMutation,
   persistSpecificStory,
   deleteSystemStory,
   swapStoryPairNormalized,
   moveStoryToCategory,
   exportProjectWstory,
   importProjectWstory,
-  initializeBlankDraft,
 } = useEnterpriseStory();
+
+const {
+  activeId, currentTitle, currentCategory, currentContent, currentRevision,
+  activeOperator, isDirty, syncError,
+} = editor;
+const { afterSave, saveNow, changing, suspend } = useSceneSave(editor, showToast);
 
 const { settings } = useAppSettings();
 
@@ -138,11 +137,7 @@ const {
   importProjectWstory
 );
 
-useLifecycle(async () => {
-  if (activeId.value && isDirty.value) {
-    await persistStoryMutation(activeProjectId.value);
-  }
-});
+useLifecycle(suspend);
 
 useKeyboardShortcuts({
   onSave: handleSave,
@@ -173,7 +168,6 @@ const notificationType = ref<"success" | "error">("success");
 const wstoryFileInputRef = ref<HTMLInputElement | null>(null);
 const txtFileInputRef = ref<HTMLInputElement | null>(null);
 
-let autoSaveTimer: number | null = null;
 let toastTimer: number | null = null;
 
 function showToast(msg: string, kind: "success" | "error" = "success", durationMs = 3000) {
@@ -184,18 +178,6 @@ function showToast(msg: string, kind: "success" | "error" = "success", durationM
     exportNotification.value = null;
   }, durationMs);
 }
-
-watch([currentTitle, currentCategory, currentContent], () => {
-  if (!isDirty.value || settings.value.autoSaveIntervalMs <= 0 || !activeId.value) {
-    return;
-  }
-  if (autoSaveTimer) clearTimeout(autoSaveTimer);
-  autoSaveTimer = window.setTimeout(async () => {
-    if (isDirty.value && activeId.value) {
-      await persistStoryMutation(activeProjectId.value);
-    }
-  }, settings.value.autoSaveIntervalMs);
-});
 
 const showMobileDock = computed(() => isMobile.value && !isKeyboardOpen.value);
 
@@ -226,26 +208,36 @@ watch(currentTheme, (newTheme) => {
   syncAndroidThemeColor(THEME_META_COLORS[newTheme] || "#0e121c");
 });
 
-watch(activeProjectId, async (newPid) => {
-  if (autoSaveTimer) clearTimeout(autoSaveTimer);
-  await loadSystemStories(newPid);
-});
+async function openBook(id: string) {
+  const loaded = await loadSystemStories(id);
+  if (!loaded) {
+    showToast(t("common.loadError"), "error");
+    return false;
+  }
+  switchProject(id);
+  if (loaded.restored) {
+    currentTab.value = "studio";
+    showToast(t("common.draftRecovered"));
+  }
+  return true;
+}
+
+function selectProject(id: string) {
+  if (id === editor.project.value) return;
+  return afterSave(() => openBook(id));
+}
 
 async function initApplicationData() {
   await loadSystemProjects();
-  await loadSystemStories(activeProjectId.value);
+  await openBook(activeProjectId.value);
   isBackendLoaded.value = true;
   syncAndroidThemeColor(THEME_META_COLORS[currentTheme.value] || "#0e121c");
   checkForUpdates(true);
 }
 
 async function handleSave() {
-  if (autoSaveTimer) clearTimeout(autoSaveTimer);
-  const success = await persistStoryMutation(activeProjectId.value);
-  if (success) {
+  if (!changing.value && await saveNow()) {
     showToast(t("notifications.sceneSaved"), "success", 2400);
-  } else if (syncError.value) {
-    showToast(t("notifications.exportError", { error: syncError.value }), "error", 4000);
   }
 }
 
@@ -258,7 +250,7 @@ async function handleDeleteActiveScene() {
     danger: true,
   });
   if (confirmed) {
-    await deleteSystemStory(activeId.value);
+    await afterSave(() => deleteSystemStory(activeId.value));
   }
 }
 
@@ -296,11 +288,13 @@ async function handleProjectModalSubmit(payload: {
     return;
   }
 
-  const saved = await createProject(payload.title, payload.description);
-  if (saved) {
-    showProjectModal.value = false;
-    showToast(t("projects.createdToast"), "success", 2500);
-  }
+  await afterSave(async () => {
+    const saved = await createProject(payload.title, payload.description);
+    if (saved) {
+      showProjectModal.value = false;
+      if (await openBook(saved.id)) showToast(t("projects.createdToast"), "success", 2500);
+    }
+  });
 }
 
 async function handleDeleteProject(id: string) {
@@ -311,46 +305,27 @@ async function handleDeleteProject(id: string) {
     danger: true,
   });
   if (!confirmed) return;
-  const success = await deleteActiveProject(id);
-  if (success) {
-    showToast(t("projects.deletedToast"), "success", 2500);
-  }
+  await afterSave(async () => {
+    if (id === activeProjectId.value) {
+      const next = projects.value.find((item) => item.id !== id);
+      if (!next || !(await openBook(next.id))) return;
+    }
+    if (await deleteActiveProject(id)) {
+      forgetDraft(id);
+      showToast(t("projects.deletedToast"), "success", 2500);
+    }
+  });
 }
 
-async function runExportWstory() {
-  try {
-    const status = await exportWstory();
-    showToast(status, "success", 4000);
-  } catch (err) {
-    showToast(t("notifications.exportError", { error: String(err) }), "error", 4000);
-  }
-}
-
-async function runExportTxt() {
-  try {
-    const status = await exportTxtBook();
-    showToast(status, "success", 4000);
-  } catch (err) {
-    showToast(t("notifications.exportError", { error: String(err) }), "error", 4000);
-  }
-}
-
-async function runExportMd() {
-  try {
-    const status = await exportMarkdownBook();
-    showToast(status, "success", 4000);
-  } catch (err) {
-    showToast(t("notifications.exportError", { error: String(err) }), "error", 4000);
-  }
-}
-
-async function runExportHtml() {
-  try {
-    const status = await exportHtmlBook();
-    showToast(status, "success", 4000);
-  } catch (err) {
-    showToast(t("notifications.exportError", { error: String(err) }), "error", 4000);
-  }
+function runExport(exportBook: () => Promise<string>) {
+  return afterSave(async () => {
+    try {
+      const status = await exportBook();
+      showToast(status, "success", 4000);
+    } catch (err) {
+      showToast(t("notifications.exportError", { error: String(err) }), "error", 4000);
+    }
+  });
 }
 
 async function handleWstoryFileChange(e: Event) {
@@ -358,10 +333,13 @@ async function handleWstoryFileChange(e: Event) {
   const file = input.files?.[0];
   if (!file) return;
   try {
-    const imported = await importWstoryFile(file);
-    await loadSystemProjects();
-    switchProject(imported.id);
-    showToast(t("projects.importedToast", { title: imported.title }), "success", 4000);
+    await afterSave(async () => {
+      const imported = await importWstoryFile(file);
+      await loadSystemProjects();
+      if (await openBook(imported.id)) {
+        showToast(t("projects.importedToast", { title: imported.title }), "success", 4000);
+      }
+    });
   } catch (err) {
     showToast(t("notifications.importError", { error: String(err) }), "error", 4000);
   } finally {
@@ -374,9 +352,12 @@ async function handleTxtFileChange(e: Event) {
   const file = input.files?.[0];
   if (!file) return;
   try {
-    const imported = await importTxtFile(file);
-    await loadSystemStories(activeProjectId.value);
-    showToast(t("notifications.importedChapters", { count: imported.length }), "success", 4000);
+    await afterSave(async () => {
+      const imported = await importTxtFile(file);
+      for (const story of imported) registerExternalStory(story);
+      if (imported.length && !activeId.value) selectEnterpriseStory(imported[0]);
+      showToast(t("notifications.importedChapters", { count: imported.length }), "success", 4000);
+    });
   } catch (err) {
     showToast(t("notifications.importError", { error: String(err) }), "error", 4000);
   } finally {
@@ -416,18 +397,35 @@ function handleMobileInsert(prefix: string, suffix: string, placeholder = "") {
   });
 }
 
-function handleSelectStory(story: EnterpriseStoryItem) {
-  if (!story.id) {
-    initializeBlankDraft(story.category, story.title, story.content);
-  } else {
-    selectEnterpriseStory(story);
-  }
-  tocOpen.value = false;
-  paletteOpen.value = false;
-  mobileMenuOpen.value = false;
-  if (currentTab.value !== "reader") {
+function openNewDraft(category?: string) {
+  return afterSave(() => {
+    editor.openDraft(category);
     currentTab.value = "studio";
-  }
+    tocOpen.value = false;
+  });
+}
+
+function handleSelectStory(story: EnterpriseStoryItem) {
+  if (!story || story.projectId !== activeProjectId.value) return;
+  return afterSave(() => {
+    if (!story.id) {
+      editor.openDraft(story.category, story.title, story.content);
+    } else if (!selectEnterpriseStory(story)) {
+      return;
+    }
+    tocOpen.value = false;
+    paletteOpen.value = false;
+    mobileMenuOpen.value = false;
+    if (currentTab.value !== "reader") currentTab.value = "studio";
+  });
+}
+
+function swapStories(a: string, b: string) {
+  return afterSave(() => swapStoryPairNormalized(a, b));
+}
+
+function moveStory(id: string, category: string) {
+  return afterSave(() => moveStoryToCategory(id, category));
 }
 
 function handleSelectStoryById(id: string) {
@@ -454,7 +452,6 @@ onMounted(() => {
 
 onUnmounted(() => {
   cleanupSprint();
-  if (autoSaveTimer) clearTimeout(autoSaveTimer);
   if (toastTimer) clearTimeout(toastTimer);
 });
 </script>
@@ -480,7 +477,7 @@ onUnmounted(() => {
       @close-toast="exportNotification = null"
       @insert-twist="insertTwistToActiveScene"
       @dismiss-twist="plotTwist = ''"
-      @install-update="installAndRestart"
+      @install-update="afterSave(installAndRestart)"
       @dismiss-update="dismissUpdate"
     />
 
@@ -509,14 +506,14 @@ onUnmounted(() => {
       :target-book-goal="targetBookGoal"
       @close="tocOpen = false"
       @select-story="handleSelectStory"
-      @new-draft="initializeBlankDraft(t('studio.defaultCategory'), '', ''); currentTab = 'studio'; tocOpen = false"
-      @swap="swapStoryPairNormalized"
-      @export-wstory="runExportWstory"
+      @new-draft="openNewDraft()"
+      @swap="swapStories"
+      @export-wstory="runExport(exportWstory)"
       @import-wstory="wstoryFileInputRef?.click()"
-      @export-txt="runExportTxt"
+      @export-txt="runExport(exportTxtBook)"
       @import-txt="txtFileInputRef?.click()"
-      @export-html="runExportHtml"
-      @export-md="runExportMd"
+      @export-html="runExport(exportHtmlBook)"
+      @export-md="runExport(exportMarkdownBook)"
     />
 
     <MobileHeader
@@ -526,6 +523,8 @@ onUnmounted(() => {
       :current-revision="currentRevision"
       :is-syncing="isSyncing"
       :compact="isKeyboardOpen"
+      :dirty="isDirty"
+      :save-error="!!syncError"
       @open-toc="vibrateLight(); tocOpen = true"
       @save="handleSave"
     />
@@ -544,11 +543,11 @@ onUnmounted(() => {
       @open-palette="paletteOpen = true"
       @toggle-sprint="toggleSprint"
       @save="handleSave"
-      @select-project="switchProject"
+      @select-project="selectProject"
       @create-project="openCreateProjectModal"
       @edit-project="openEditProjectModal"
       @delete-project="handleDeleteProject"
-      @export-wstory="runExportWstory"
+      @export-wstory="runExport(exportWstory)"
       @import-wstory="wstoryFileInputRef?.click()"
       @check-update="checkForUpdates(false)"
     />
@@ -559,14 +558,14 @@ onUnmounted(() => {
       v-model:current-theme="currentTheme"
       v-model:font-size="fontSize"
       :current-tab="currentTab"
-      @export-wstory="runExportWstory"
-      @export-txt="runExportTxt"
-      @export-html="runExportHtml"
-      @export-md="runExportMd"
+      @export-wstory="runExport(exportWstory)"
+      @export-txt="runExport(exportTxtBook)"
+      @export-html="runExport(exportHtmlBook)"
+      @export-md="runExport(exportMarkdownBook)"
       @get-twist="getTwist"
     />
 
-    <main class="workbench-main-stage">
+    <main class="workbench-main-stage" :inert="changing || !editor.project.value">
       <ReaderView
         v-if="currentTab === 'reader'"
         :title="currentTitle"
@@ -575,8 +574,8 @@ onUnmounted(() => {
         :font-size="fontSize"
         :has-prev="hasPrevChapter"
         :has-next="hasNextChapter"
-        @prev="selectEnterpriseStory(stories[activeStoryIndex - 1])"
-        @next="selectEnterpriseStory(stories[activeStoryIndex + 1])"
+        @prev="handleSelectStory(stories[activeStoryIndex - 1])"
+        @next="handleSelectStory(stories[activeStoryIndex + 1])"
         @edit="currentTab = 'studio'"
         @select-entity-by-title="handleSelectEntityByTitle"
       />
@@ -607,9 +606,9 @@ onUnmounted(() => {
         :acts-list="actsList"
         :stories="stories"
         @select="handleSelectStory"
-        @create="(act) => { initializeBlankDraft(act, '', ''); currentTab = 'studio' }"
-        @swap="swapStoryPairNormalized"
-        @move-category="moveStoryToCategory"
+        @create="openNewDraft"
+        @swap="swapStories"
+        @move-category="moveStory"
       />
 
       <CodexView
@@ -618,7 +617,7 @@ onUnmounted(() => {
         :stories="stories"
         :operator="activeOperator"
         @select="handleSelectStory"
-        @save-entity="handleSaveCodexEntity"
+        @save-entity="(entity) => afterSave(() => handleSaveCodexEntity(entity))"
         @notify="(msg, kind) => showToast(msg, kind, 2500)"
       />
 
@@ -669,6 +668,7 @@ onUnmounted(() => {
       :total-system-words="totalSystemWords"
       :current-revision="currentRevision"
       :sync-error="syncError"
+      :dirty="isDirty"
     />
 
     <MobileTocSheet
@@ -680,8 +680,8 @@ onUnmounted(() => {
       :target-book-goal="targetBookGoal"
       @close="tocOpen = false"
       @select-story="handleSelectStory"
-      @new-draft="initializeBlankDraft(t('studio.defaultCategory'), '', ''); tocOpen = false; currentTab = 'studio'"
-      @swap="swapStoryPairNormalized"
+      @new-draft="openNewDraft()"
+      @swap="swapStories"
     />
 
     <MobileMenuSheet
@@ -691,19 +691,19 @@ onUnmounted(() => {
       :current-theme="currentTheme"
       :is-checking-update="isCheckingUpdate"
       @close="mobileMenuOpen = false"
-      @switch-project="(id) => { switchProject(id); mobileMenuOpen = false }"
+      @switch-project="(id) => { selectProject(id); mobileMenuOpen = false }"
       @new-project="openCreateProjectModal(); mobileMenuOpen = false"
-      @export-wstory="runExportWstory"
+      @export-wstory="runExport(exportWstory)"
       @import-wstory="wstoryFileInputRef?.click()"
-      @export-txt="runExportTxt"
+      @export-txt="runExport(exportTxtBook)"
       @import-txt="txtFileInputRef?.click()"
       @check-update="checkForUpdates(false)"
       @select-tab="(tab) => { currentTab = tab; mobileMenuOpen = false }"
       @open-search="paletteOpen = true; mobileMenuOpen = false"
       @get-twist="getTwist"
       @set-theme="(th) => (currentTheme = th)"
-      @export-html="runExportHtml"
-      @export-md="runExportMd"
+      @export-html="runExport(exportHtmlBook)"
+      @export-md="runExport(exportMarkdownBook)"
     />
   </div>
 </template>

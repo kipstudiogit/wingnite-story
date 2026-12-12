@@ -16,6 +16,13 @@ export interface TranslationDictionary {
     save: string;
     saving: string;
     saved: string;
+    unsaved: string;
+    saveError: string;
+    saveBefore: string;
+    saveCopy: string;
+    conflictCopy: string;
+    draftRecovered: string;
+    loadError: string;
     cancel: string;
     confirm: string;
     close: string;

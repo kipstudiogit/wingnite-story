@@ -4,7 +4,6 @@
 import { ref, shallowRef } from "vue";
 import { invoke } from "@tauri-apps/api/core";
 import type {
-  EnterpriseStoryItem,
   LspHoverInfo,
   LspQueryPayload,
   LspSuggestion,
@@ -27,6 +26,7 @@ export function useNarrativeLsp(
   const hoverInfo = shallowRef<LspHoverInfo | null>(null);
   const hoverCoordinates = ref({ x: 0, y: 0 });
 
+  let suggestionRequest = 0;
   let lspDebounce: number | null = null;
 
   function evaluateCursorContext(fullText: string, cursorOffset: number) {
@@ -66,6 +66,7 @@ export function useNarrativeLsp(
 
   function requestAutocomplete(rawToken: string, triggerChar: string) {
     if (lspDebounce) clearTimeout(lspDebounce);
+    const request = ++suggestionRequest;
     lspDebounce = window.setTimeout(async () => {
       const payload: LspQueryPayload = {
         projectId: projectIdGetter(),
@@ -76,10 +77,12 @@ export function useNarrativeLsp(
 
       try {
         const results = await invoke<LspSuggestion[]>("lsp_complete_wikilink", { payload });
+        if (request !== suggestionRequest) return;
         suggestions.value = results;
         selectedIndex.value = 0;
         isSuggestionsOpen.value = results.length > 0;
       } catch {
+        if (request !== suggestionRequest) return;
         suggestions.value = [];
         isSuggestionsOpen.value = false;
       }
@@ -87,6 +90,8 @@ export function useNarrativeLsp(
   }
 
   function closeSuggestions() {
+    suggestionRequest++;
+    if (lspDebounce) clearTimeout(lspDebounce);
     isSuggestionsOpen.value = false;
     suggestions.value = [];
     triggerType.value = null;
@@ -94,16 +99,12 @@ export function useNarrativeLsp(
     currentToken.value = "";
   }
 
-  async function applySuggestion(
+  function applySuggestion(
     suggestion: LspSuggestion,
     fullText: string,
     cursorOffset: number,
     operator = "Lsp-Operator"
-  ): Promise<{
-    nextText: string;
-    nextCursor: number;
-    createdStory: EnterpriseStoryItem | null;
-  }> {
+  ) {
     const start = tokenStartIndex.value;
     const isWiki = triggerType.value === "wikilink";
     const replacement = isWiki
@@ -125,14 +126,9 @@ export function useNarrativeLsp(
       operator,
     };
 
-    let createdStory: EnterpriseStoryItem | null = null;
-    try {
-      const result = await invoke<WikiLinkResolveResult>("lsp_resolve_wikilink", {
-        payload: resolvePayload,
-      });
-      createdStory = result.createdStory ?? null;
-    } catch {
-    }
+    const createdStory = invoke<WikiLinkResolveResult>("lsp_resolve_wikilink", {
+      payload: resolvePayload,
+    }).then((result) => result.createdStory ?? null).catch(() => null);
 
     return { nextText, nextCursor, createdStory };
   }

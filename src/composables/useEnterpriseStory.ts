@@ -9,28 +9,10 @@ import type {
   StoryOrderUpdate,
   FtsResultItem,
   ProjectItem,
-  EntityKind,
 } from "../types";
 import { useHaptics } from "./useHaptics";
 import { useI18n } from "../i18n";
-
-const stories = ref<EnterpriseStoryItem[]>([]);
-const activeId = ref<string>("");
-const currentTitle = ref<string>("");
-const currentContent = ref<string>("");
-const currentCategory = ref<string>("Act I");
-const currentRevision = ref<number>(0);
-const currentSortOrder = ref<number>(0);
-const activeOperator = ref<string>("Lead-Editor-Console");
-const isSyncing = ref<boolean>(false);
-const syncError = ref<string | null>(null);
-
-const savedBaseline = ref({
-  id: "",
-  title: "",
-  category: "Act I",
-  content: "",
-});
+import { useSceneEditor } from "./useSceneEditor";
 
 function calculateWords(text: string): number {
   let count = 0;
@@ -52,18 +34,12 @@ export function useEnterpriseStory() {
   const { vibrateSuccess, vibrateWarning } = useHaptics();
   const { t } = useI18n();
 
-  const activeStory = computed(() =>
-    stories.value.find((s) => s.id === activeId.value)
-  );
-
-  const isDirty = computed(() => {
-    return (
-      activeId.value !== savedBaseline.value.id ||
-      currentTitle.value !== savedBaseline.value.title ||
-      currentCategory.value !== savedBaseline.value.category ||
-      currentContent.value !== savedBaseline.value.content
-    );
-  });
+  const stories = ref<EnterpriseStoryItem[]>([]);
+  const working = ref(false);
+  const editor = useSceneEditor(registerExternalStory);
+  const { activeId, currentContent, activeOperator, syncError } = editor;
+  const isSyncing = computed(() => working.value || editor.saving.value);
+  let loadId = 0;
 
   const currentWords = computed(() => calculateWords(currentContent.value));
 
@@ -79,102 +55,43 @@ export function useEnterpriseStory() {
     return count;
   });
 
-  function setBaseline(id: string, title: string, category: string, content: string) {
-    savedBaseline.value = { id, title, category, content };
+  function registerExternalStory(story: EnterpriseStoryItem): void {
+    if (story.projectId !== editor.project.value) return;
+    const index = stories.value.findIndex((item) => item.id === story.id);
+    if (index < 0) stories.value.push(story);
+    else stories.value[index] = story;
   }
 
-  function applyServerSavedStory(updated: EnterpriseStoryItem) {
-    activeId.value = updated.id;
-    currentTitle.value = updated.title;
-    currentContent.value = updated.content;
-    currentCategory.value = updated.category;
-    currentRevision.value = updated.revision;
-    currentSortOrder.value = updated.sortOrder;
-    setBaseline(updated.id, updated.title, updated.category, updated.content);
-
-    const idx = stories.value.findIndex((s) => s.id === updated.id);
-    if (idx !== -1) {
-      stories.value[idx] = updated;
-    } else {
-      stories.value.push(updated);
-    }
-  }
-
-  function registerExternalStory(story: EnterpriseStoryItem) {
-    const idx = stories.value.findIndex((s) => s.id === story.id);
-    if (idx === -1) {
-      stories.value.push(story);
-    } else {
-      stories.value[idx] = story;
-    }
-  }
-
-  async function loadSystemStories(projectId: string): Promise<void> {
-    isSyncing.value = true;
-    syncError.value = null;
+  async function loadSystemStories(projectId: string) {
+    const request = ++loadId;
+    working.value = true;
     try {
-      const records = await invoke<EnterpriseStoryItem[]>("fetch_stories", {
-        projectId,
-      });
+      const records = await invoke<EnterpriseStoryItem[]>("fetch_stories", { projectId });
+      if (loadId !== request || editor.isDirty.value || editor.saving.value) return null;
       stories.value = records;
-      if (records.length > 0) {
-        selectEnterpriseStory(records[0]);
-      } else {
-        initializeBlankDraft();
-      }
+      const restored = editor.openBook(projectId, records);
+      return { restored };
     } catch (err) {
-      syncError.value = String(err);
+      if (loadId === request) syncError.value = String(err);
+      return null;
     } finally {
-      isSyncing.value = false;
+      if (loadId === request) working.value = false;
     }
   }
 
-  function selectEnterpriseStory(story: EnterpriseStoryItem): void {
-    activeId.value = story.id;
-    currentTitle.value = story.title;
-    currentContent.value = story.content;
-    currentCategory.value = story.category;
-    currentRevision.value = story.revision;
-    currentSortOrder.value = story.sortOrder;
-    setBaseline(story.id, story.title, story.category, story.content);
-  }
-
-  async function persistStoryMutation(projectId: string): Promise<boolean> {
-    if (isSyncing.value) return false;
-    isSyncing.value = true;
-    syncError.value = null;
-
-    const payload: SaveStoryPayload = {
-      id: activeId.value,
-      projectId,
-      title: currentTitle.value.trim() || t("studio.defaultSceneTitle"),
-      content: currentContent.value,
-      category: currentCategory.value.trim() || t("studio.defaultCategory"),
-      expectedRevision: currentRevision.value,
-      sortOrder: currentSortOrder.value,
-      operator: activeOperator.value,
-    };
-
-    try {
-      const updated = await invoke<EnterpriseStoryItem>("mutate_story", { payload });
-      applyServerSavedStory(updated);
-      vibrateSuccess();
-      return true;
-    } catch (err) {
-      syncError.value = String(err);
-      vibrateWarning();
-      return false;
-    } finally {
-      isSyncing.value = false;
-    }
+  function selectEnterpriseStory(story: EnterpriseStoryItem) {
+    const target = stories.value.find((item) => item.id === story.id);
+    if (!target || target.projectId !== editor.project.value) return false;
+    editor.openScene(target.projectId, target);
+    return true;
   }
 
   async function persistSpecificStory(
     story: EnterpriseStoryItem,
     fallbackProjectId: string
   ): Promise<EnterpriseStoryItem | null> {
-    if (isSyncing.value) return null;
-    isSyncing.value = true;
+    if (isSyncing.value || story.projectId !== fallbackProjectId) return null;
+    working.value = true;
     syncError.value = null;
 
     const payload: SaveStoryPayload = {
@@ -190,17 +107,10 @@ export function useEnterpriseStory() {
 
     try {
       const updated = await invoke<EnterpriseStoryItem>("mutate_story", { payload });
-      const idx = stories.value.findIndex((s) => s.id === updated.id);
-      if (idx !== -1) {
-        stories.value[idx] = updated;
-      } else {
-        stories.value.push(updated);
+      registerExternalStory(updated);
+      if (activeId.value === updated.id && !editor.isDirty.value && !editor.saving.value) {
+        editor.openScene(updated.projectId, updated);
       }
-
-      if (activeId.value === updated.id) {
-        applyServerSavedStory(updated);
-      }
-
       vibrateSuccess();
       return updated;
     } catch (err) {
@@ -208,13 +118,13 @@ export function useEnterpriseStory() {
       vibrateWarning();
       return null;
     } finally {
-      isSyncing.value = false;
+      working.value = false;
     }
   }
 
   async function deleteSystemStory(id: string): Promise<boolean> {
     if (!id) return false;
-    isSyncing.value = true;
+    working.value = true;
     syncError.value = null;
 
     try {
@@ -224,7 +134,7 @@ export function useEnterpriseStory() {
         if (stories.value.length > 0) {
           selectEnterpriseStory(stories.value[0]);
         } else {
-          initializeBlankDraft();
+          editor.openDraft();
         }
       }
       vibrateSuccess();
@@ -234,7 +144,7 @@ export function useEnterpriseStory() {
       vibrateWarning();
       return false;
     } finally {
-      isSyncing.value = false;
+      working.value = false;
     }
   }
 
@@ -250,9 +160,8 @@ export function useEnterpriseStory() {
       }
       stories.value.sort((a, b) => a.sortOrder - b.sortOrder);
       const activeFound = stories.value.find((s) => s.id === activeId.value);
-      if (activeFound) {
-        currentSortOrder.value = activeFound.sortOrder;
-        currentCategory.value = activeFound.category;
+      if (activeFound && !editor.isDirty.value && !editor.saving.value) {
+        editor.openScene(activeFound.projectId, activeFound);
       }
       vibrateSuccess();
     } catch (err) {
@@ -312,69 +221,15 @@ export function useEnterpriseStory() {
     });
   }
 
-  function initializeBlankDraft(
-    category?: string,
-    title = "",
-    template = ""
-  ): void {
-    const resolvedCategory = category ?? t("studio.defaultCategory");
-    activeId.value = "";
-    currentTitle.value = title;
-    currentCategory.value = resolvedCategory;
-    currentContent.value = template;
-    currentRevision.value = 0;
-    currentSortOrder.value = stories.value.length;
-    setBaseline("", title, resolvedCategory, template);
-  }
-
-  function createEntityDraft(type: EntityKind): void {
-    if (type === "character") {
-      initializeBlankDraft(
-        t("codex.creator.categories.character"),
-        t("codex.creator.templates.characterDefaultTitle"),
-        t("codex.creator.templates.characterTemplate")
-      );
-    } else if (type === "artifact") {
-      initializeBlankDraft(
-        t("codex.creator.categories.artifact"),
-        t("codex.creator.templates.artifactDefaultTitle"),
-        t("codex.creator.templates.artifactTemplate")
-      );
-    } else if (type === "pantheon") {
-      initializeBlankDraft(
-        t("codex.creator.categories.pantheon"),
-        t("codex.creator.templates.pantheonDefaultTitle"),
-        t("codex.creator.templates.pantheonTemplate")
-      );
-    } else {
-      initializeBlankDraft(
-        t("codex.creator.categories.sanctuary"),
-        t("codex.creator.templates.sanctuaryDefaultTitle"),
-        t("codex.creator.templates.sanctuaryTemplate")
-      );
-    }
-  }
-
   return {
+    editor,
     stories,
-    activeId,
-    currentTitle,
-    currentContent,
-    currentCategory,
-    currentRevision,
-    currentSortOrder,
-    activeOperator,
     isSyncing,
-    isDirty,
-    syncError,
-    activeStory,
     currentWords,
     totalSystemWords,
-    applyServerSavedStory,
     registerExternalStory,
     loadSystemStories,
     selectEnterpriseStory,
-    persistStoryMutation,
     persistSpecificStory,
     deleteSystemStory,
     batchReorderStories,
@@ -383,7 +238,5 @@ export function useEnterpriseStory() {
     performIndexedSearch,
     exportProjectWstory,
     importProjectWstory,
-    initializeBlankDraft,
-    createEntityDraft,
   };
 }

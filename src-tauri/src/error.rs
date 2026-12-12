@@ -5,6 +5,8 @@ use serde::Serialize;
 
 #[derive(Debug, thiserror::Error)]
 pub enum AppError {
+    #[error("REVISION_CONFLICT")]
+    RevisionConflict,
     #[error("Database failure: {0}")]
     Database(#[from] rusqlite::Error),
     #[error("Concurrency lock failure: {0}")]

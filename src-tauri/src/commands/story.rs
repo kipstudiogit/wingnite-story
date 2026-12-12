@@ -5,8 +5,6 @@ use crate::commands::vault::ensure_project_unlocked;
 use crate::db::EnterpriseDbPool;
 use crate::error::AppError;
 use crate::models::{EnterpriseStoryItem, FtsResultItem, SaveStoryPayload, StoryOrderUpdate};
-use crate::services::crypto_vault::VaultService;
-use crate::services::lore_engine::sync_story_embedding;
 use rusqlite::params;
 use tauri::State;
 
@@ -54,90 +52,20 @@ pub async fn fetch_stories(
 #[tauri::command]
 pub async fn mutate_story(
     state: State<'_, EnterpriseDbPool>,
-    payload: SaveStoryPayload,
+    mut payload: SaveStoryPayload,
 ) -> Result<EnterpriseStoryItem, AppError> {
     let db = state.writer.clone();
     tauri::async_runtime::spawn_blocking(move || {
         let mut conn = db.lock();
         let tx = conn.transaction()?;
 
-        let target_project_id = if payload.project_id.trim().is_empty() {
-            "default_project".to_string()
-        } else {
-            payload.project_id
-        };
-
-        ensure_project_unlocked(&tx, &target_project_id)?;
-
-        let mut existing_revision = 0i64;
-        let mut existing_order = 0i64;
-        let mut target_id = payload.id.clone();
-
-        if target_id.is_empty() {
-            target_id = uuid::Uuid::new_v4().to_string();
-            let max_order: i64 = tx
-                .query_row(
-                    "SELECT COALESCE(MAX(sort_order), -1) FROM stories WHERE project_id = ?1",
-                    params![target_project_id],
-                    |r| r.get(0),
-                )
-                .unwrap_or(-1);
-            existing_order = max_order + 1;
-        } else {
-            let mut check_stmt =
-                tx.prepare_cached("SELECT revision, sort_order FROM stories WHERE id = ?1")?;
-            let mut rows = check_stmt.query(params![target_id])?;
-            if let Some(row) = rows.next()? {
-                existing_revision = row.get(0)?;
-                existing_order = row.get(1)?;
-            }
+        if payload.project_id.trim().is_empty() {
+            payload.project_id = "default_project".to_string();
         }
-
-        let next_revision = existing_revision + 1;
-        let final_order = payload.sort_order.unwrap_or(existing_order);
-        let now = chrono::Utc::now().timestamp();
-        let hash = VaultService::calculate_hash(&payload.content);
-
-        tx.execute(
-            "INSERT INTO stories (id, project_id, title, content, category, revision, sort_order, content_hash, updated_at)
-             VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9)
-             ON CONFLICT(id) DO UPDATE SET
-                project_id = excluded.project_id,
-                title = excluded.title,
-                content = excluded.content,
-                category = excluded.category,
-                revision = excluded.revision,
-                sort_order = excluded.sort_order,
-                content_hash = excluded.content_hash,
-                updated_at = excluded.updated_at",
-            params![
-                target_id,
-                target_project_id,
-                payload.title,
-                payload.content,
-                payload.category,
-                next_revision,
-                final_order,
-                hash,
-                now
-            ],
-        )?;
-
-        sync_story_embedding(&tx, &target_id, &payload.content)?;
-
+        ensure_project_unlocked(&tx, &payload.project_id)?;
+        let saved = crate::db::story_write::write_story(&tx, payload)?;
         tx.commit()?;
-
-        Ok(EnterpriseStoryItem {
-            id: target_id,
-            project_id: target_project_id,
-            title: payload.title,
-            content: payload.content,
-            category: payload.category,
-            revision: next_revision,
-            sort_order: final_order,
-            content_hash: hash,
-            updated_at: now,
-        })
+        Ok(saved)
     })
     .await
     .map_err(|e| AppError::Concurrency(e.to_string()))?

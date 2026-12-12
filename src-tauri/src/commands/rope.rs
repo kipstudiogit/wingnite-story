@@ -141,6 +141,7 @@ pub async fn rope_flush_to_storage(
     title: String,
     category: String,
     operator: String,
+    expected_revision: i64,
 ) -> Result<EnterpriseStoryItem, AppError> {
     let content = {
         let sessions = rope_state.sessions.read();
@@ -156,7 +157,7 @@ pub async fn rope_flush_to_storage(
         title,
         content,
         category,
-        expected_revision: 0,
+        expected_revision,
         sort_order: None,
         operator,
     };

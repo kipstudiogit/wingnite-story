@@ -9,12 +9,16 @@ const {
   currentRevision,
   isSyncing,
   compact = false,
+  dirty,
+  saveError,
 } = defineProps<{
   currentTitle: string;
   currentWords: number;
   currentRevision: number;
   isSyncing: boolean;
   compact?: boolean;
+  dirty: boolean;
+  saveError: boolean;
 }>();
 
 const emit = defineEmits<{
@@ -37,12 +41,16 @@ const { t } = useI18n();
 
     <div class="mobile-header-meta">
       <h2 class="mobile-title-text">{{ currentTitle || t("common.untitled") }}</h2>
-      <span v-if="!compact" class="mobile-words-badge">{{ currentWords }} {{ t("board.wordsShort") }} • r{{ currentRevision }}</span>
+      <span v-if="dirty || isSyncing || saveError" class="mobile-words-badge" role="status" :class="{ failed: saveError }">
+        {{ saveError ? t("common.saveError") : isSyncing ? t("common.saving") : t("common.unsaved") }}
+      </span>
+      <span v-else-if="!compact" class="mobile-words-badge">{{ currentWords }} {{ t("board.wordsShort") }} • r{{ currentRevision }}</span>
     </div>
 
     <button
       class="mobile-save-pill"
       :class="{ saving: isSyncing }"
+      :aria-label="t('common.save')"
       :disabled="isSyncing"
       @click="emit('save')"
     >
@@ -114,6 +122,10 @@ const { t } = useI18n();
   font-size: 10px;
   font-family: var(--font-mono);
   color: var(--accent-cyan);
+}
+
+.mobile-words-badge.failed {
+  color: var(--accent-red, #dc5353);
 }
 
 .mobile-save-pill {
