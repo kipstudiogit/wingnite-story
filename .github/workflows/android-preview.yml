@@ -45,8 +45,8 @@ jobs:
           import fs from "node:fs";
           const path = "src-tauri/tauri.conf.json";
           const config = JSON.parse(fs.readFileSync(path, "utf8"));
-          config.identifier = "com.kipstudio.wingnitestorypreview";
-          config.productName = "Wingnite Story Preview";
+          config.identifier = "com.kipstudio.wingnitestorymobilepreview";
+          config.productName = "Wingnite Mobile Preview";
           fs.writeFileSync(path, JSON.stringify(config, null, 2));
           JS
       - name: Build ARM64 debug APK
@@ -60,13 +60,13 @@ jobs:
           tools=$(find "$ANDROID_HOME/build-tools" -mindepth 1 -maxdepth 1 -type d | sort -V | tail -1)
           "$tools/apksigner" verify "$apk"
           "$tools/aapt" dump badging "$apk" > badging.txt
-          grep -F "package: name='com.kipstudio.wingnitestorypreview'" badging.txt
+          grep -F "package: name='com.kipstudio.wingnitestorymobilepreview'" badging.txt
           grep -F "'arm64-v8a'" badging.txt
-          cp "$apk" Wingnite-Story-Preview-arm64.apk
+          cp "$apk" Wingnite-Story-Preview-Mobile-arm64.apk
       - uses: actions/upload-artifact@v4
         with:
-          name: Wingnite-Story-Preview-arm64
-          path: Wingnite-Story-Preview-arm64.apk
+          name: Wingnite-Story-Preview-Mobile-arm64
+          path: Wingnite-Story-Preview-Mobile-arm64.apk
           if-no-files-found: error
           retention-days: 14
 

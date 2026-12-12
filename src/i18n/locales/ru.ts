@@ -454,6 +454,7 @@ export const ruLocale: TranslationDictionary = {
       characterPlaceholder: "Сущность / Персонаж",
       defaultCharacter: "Протагонист",
       intensityLabel: "Интенсивность:",
+      noScene: "Без привязки",
       linkSceneOption: "Связать со сценой (опционально)",
     },
   },

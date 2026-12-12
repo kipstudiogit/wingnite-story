@@ -454,6 +454,7 @@ export const deLocale: TranslationDictionary = {
       characterPlaceholder: "Entität / Charakter",
       defaultCharacter: "Protagonist",
       intensityLabel: "Intensität:",
+      noScene: "Keine Szene",
       linkSceneOption: "Mit Szene verknüpfen (optional)",
     },
   },

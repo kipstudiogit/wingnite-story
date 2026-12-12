@@ -4,6 +4,7 @@
 export interface AppSettings {
   fontSize: number;
   theme: ThemeMode;
+  readerAtmosphere: "ivory" | "parchment" | "sepia" | "midnight";
   editorFontFamily: string;
   editorLineHeight: number;
   canvasMaxWidth: string;

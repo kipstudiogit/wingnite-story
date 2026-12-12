@@ -2,12 +2,14 @@
 <!-- SPDX-License-Identifier: GPL-3.0-only -->
 <script setup lang="ts">
 import { ref, computed } from "vue";
+import type { AppSettings } from "../types";
 import { useReaderPosition } from "../composables/useReaderPosition";
 import { renderMarkdown } from "../utils/markdown";
 import { useHaptics } from "../composables/useHaptics";
 import { useI18n } from "../i18n";
 
-const { storyId, projectId, title, category, content, fontSize, hasPrev, hasNext } = defineProps<{
+const { mobile, storyId, projectId, title, category, content, fontSize, hasPrev, hasNext } = defineProps<{
+  mobile: boolean;
   storyId: string;
   projectId: string;
   title: string;
@@ -28,9 +30,8 @@ const emit = defineEmits<{
 const { vibrateLight, vibrateSelection } = useHaptics();
 const { t } = useI18n();
 
-type ReaderAtmosphere = "ivory" | "parchment" | "sepia" | "midnight";
-
-const atmosphere = ref<ReaderAtmosphere>("parchment");
+const atmospheres = ["ivory", "parchment", "sepia", "midnight"] as const;
+const atmosphere = defineModel<AppSettings["readerAtmosphere"]>("atmosphere", { required: true });
 const isSpreadMode = ref(true);
 const { page, onScroll, toggleBookmark, isBookmarkActive } = useReaderPosition(
   () => projectId, () => storyId
@@ -59,36 +60,36 @@ function handleReaderClick(e: MouseEvent) {
 <template>
   <section ref="page" @scroll.passive="onScroll" :class="['stage-reader', `atmosphere-${atmosphere}`, `width-${columnWidth}`, { 'spread-active': isSpreadMode }]">
     <div class="reader-floating-hud">
-      <div class="hud-group">
-        <button :class="['hud-pill-btn', { active: atmosphere === 'ivory' }]" @click="atmosphere = 'ivory'">
-          {{ t("reader.ivory") }}
-        </button>
-        <button :class="['hud-pill-btn', { active: atmosphere === 'parchment' }]" @click="atmosphere = 'parchment'">
-          {{ t("reader.parchment") }}
-        </button>
-        <button :class="['hud-pill-btn', { active: atmosphere === 'sepia' }]" @click="atmosphere = 'sepia'">
-          {{ t("reader.sepia") }}
-        </button>
-        <button :class="['hud-pill-btn', { active: atmosphere === 'midnight' }]" @click="atmosphere = 'midnight'">
-          {{ t("reader.midnight") }}
-        </button>
-      </div>
+      <select v-if="mobile" v-model="atmosphere" class="reader-theme modal-select" :aria-label="t('mobile.themesTitle')">
+        <option v-for="mode in atmospheres" :key="mode" :value="mode">{{ t(`reader.${mode}`) }}</option>
+      </select>
+      <template v-else>
+        <div class="hud-group">
+          <button
+            v-for="mode in atmospheres"
+            :key="mode"
+            :class="['hud-pill-btn', { active: atmosphere === mode }]"
+            @click="atmosphere = mode"
+          >
+            {{ t(`reader.${mode}`) }}
+          </button>
+        </div>
+        <div class="hud-divider"></div>
 
-      <div class="hud-divider"></div>
+        <div class="hud-group">
+          <button :class="['hud-pill-btn', { active: isSpreadMode }]" @click="isSpreadMode = !isSpreadMode">
+            <span>{{ isSpreadMode ? t("reader.spreadMode") : t("reader.scrollMode") }}</span>
+          </button>
+          <button
+            class="hud-pill-btn"
+            @click="columnWidth = columnWidth === 'narrow' ? 'standard' : columnWidth === 'standard' ? 'wide' : 'narrow'"
+          >
+            {{ columnWidth === "narrow" ? t("reader.widthNarrow") : columnWidth === "standard" ? t("reader.widthStandard") : t("reader.widthWide") }}
+          </button>
+        </div>
 
-      <div class="hud-group">
-        <button :class="['hud-pill-btn', 'hud-desktop-only', { active: isSpreadMode }]" @click="isSpreadMode = !isSpreadMode">
-          <span>{{ isSpreadMode ? t("reader.spreadMode") : t("reader.scrollMode") }}</span>
-        </button>
-        <button
-          class="hud-pill-btn hud-desktop-only"
-          @click="columnWidth = columnWidth === 'narrow' ? 'standard' : columnWidth === 'standard' ? 'wide' : 'narrow'"
-        >
-          {{ columnWidth === "narrow" ? t("reader.widthNarrow") : columnWidth === "standard" ? t("reader.widthStandard") : t("reader.widthWide") }}
-        </button>
-      </div>
-
-      <div class="hud-divider hud-desktop-only"></div>
+        <div class="hud-divider"></div>
+      </template>
 
       <button class="hud-edit-cta" @click="emit('edit')">{{ t("reader.editCta") }}</button>
     </div>
@@ -220,6 +221,22 @@ function handleReaderClick(e: MouseEvent) {
   z-index: 20;
   max-width: 100%;
   overflow-x: auto;
+}
+
+.reader-theme {
+  flex: 1;
+  min-width: 0;
+  border: 1px solid var(--border-strong);
+  background-color: var(--bg-card);
+  color: var(--text-pure);
+  padding: 6px 12px;
+  border-radius: 24px;
+  font-weight: 600;
+}
+
+.reader-theme + .hud-edit-cta {
+  flex-shrink: 0;
+  font-size: 13px;
 }
 
 .hud-group {
@@ -492,10 +509,6 @@ function handleReaderClick(e: MouseEvent) {
 @media (max-width: 900px) {
   .stage-reader {
     padding: 12px max(10px, var(--safe-right)) 24px max(10px, var(--safe-left));
-  }
-
-  .hud-desktop-only {
-    display: none;
   }
 
   .book-tome-chassis {

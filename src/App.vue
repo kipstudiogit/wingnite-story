@@ -566,6 +566,8 @@ onUnmounted(() => {
     <main class="workbench-main-stage" :inert="changing || !editor.project.value">
       <ReaderView
         v-if="currentTab === 'reader'"
+        v-model:atmosphere="settings.readerAtmosphere"
+        :mobile="isMobile"
         :story-id="activeId"
         :project-id="activeProjectId"
         :title="currentTitle"

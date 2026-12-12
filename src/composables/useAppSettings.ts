@@ -10,6 +10,7 @@ const STORAGE_KEY = "wingnite_enterprise_settings_v140";
 const defaultSettings: AppSettings = {
   fontSize: 18,
   theme: "obsidian",
+  readerAtmosphere: "parchment",
   editorFontFamily: "var(--font-sans)",
   editorLineHeight: 1.85,
   canvasMaxWidth: "100%",

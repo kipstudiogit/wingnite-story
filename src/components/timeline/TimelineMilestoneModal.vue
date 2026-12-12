@@ -94,10 +94,13 @@ function handleSubmit() {
             {{ t("timeline.modal.intensityLabel") }} <b>{{ intensity }}%</b>
             <input v-model.number="intensity" type="range" min="10" max="100" class="modal-slider" />
           </label>
-          <select v-model="storyId" class="modal-select">
-            <option value="">{{ t("timeline.modal.linkSceneOption") }}</option>
-            <option v-for="s in stories" :key="s.id" :value="s.id">{{ s.title }}</option>
-          </select>
+          <label class="scene-link">
+            <span>{{ t("timeline.modal.linkSceneOption") }}</span>
+            <select v-model="storyId" class="modal-select">
+              <option value="">{{ t("timeline.modal.noScene") }}</option>
+              <option v-for="s in stories" :key="s.id" :value="s.id">{{ s.title }}</option>
+            </select>
+          </label>
         </div>
       </div>
       <div class="modal-actions">
@@ -162,13 +165,25 @@ function handleSubmit() {
   flex-wrap: wrap;
 }
 
-.slider-label {
+.slider-label,
+.scene-link {
   flex: 1;
-  font-size: 11px;
+  min-width: 0;
+  font-size: 13px;
   color: var(--text-muted);
   display: flex;
   flex-direction: column;
   gap: 4px;
+}
+
+.scene-link {
+  contain: paint;
+}
+
+.scene-link select {
+  width: 100%;
+  min-width: 0;
+  text-overflow: ellipsis;
 }
 
 .modal-slider {

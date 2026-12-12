@@ -450,6 +450,7 @@ export interface TranslationDictionary {
       characterPlaceholder: string;
       defaultCharacter: string;
       intensityLabel: string;
+      noScene: string;
       linkSceneOption: string;
     };
   };
