@@ -87,7 +87,7 @@ jobs:
       - run: cargo test --manifest-path src-tauri/Cargo.toml --test story_write
 
   mobile:
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     timeout-minutes: 12
     strategy:
       fail-fast: false
