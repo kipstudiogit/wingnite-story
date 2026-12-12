@@ -79,6 +79,18 @@ async function layouts(page) {
   }
 }
 
+async function checkFormWidth(form) {
+  const overflow = await form.evaluate(root => {
+    if (root.scrollWidth <= root.clientWidth + 1) return [];
+    const { left } = root.getBoundingClientRect();
+    return [root, ...root.querySelectorAll("*")].map(el => ({
+      name: el.className, width: el.clientWidth, scroll: el.scrollWidth,
+      right: Math.round(el.getBoundingClientRect().right - left),
+    }));
+  });
+  assert.deepEqual(overflow, []);
+}
+
 async function interactions(page) {
   await resize(page, 412, 880);
   const area = page.locator(".enterprise-textarea");
@@ -167,7 +179,7 @@ async function interactions(page) {
   await resize(page, 320, 276);
   await page.locator(".keyboard-active").waitFor();
   await shot("codex");
-  assert.ok(await creator.evaluate(el => el.scrollWidth <= el.clientWidth + 1));
+  await checkFormWidth(creator);
   await creator.locator(".btn-submit-entity").scrollIntoViewIfNeeded();
   assert.ok(await creator.evaluate(el => el.scrollTop > 0));
   await creator.locator(".btn-drawer-close").tap();
@@ -179,7 +191,9 @@ async function interactions(page) {
   await resize(page, 320, 276);
   await page.locator(".keyboard-active").waitFor();
   await shot("timeline");
-  assert.ok(await page.locator(".modal-window").evaluate(el => el.scrollWidth <= el.clientWidth + 1));
+  await checkFormWidth(page.locator(".modal-window"));
+  await page.locator(".btn-modal-submit").scrollIntoViewIfNeeded();
+  await shot("timeline-actions");
   await page.locator(".btn-modal-cancel").tap();
   await resize(page, 320, 568);
   await dock(0);
