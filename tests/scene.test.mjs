@@ -238,3 +238,18 @@ test("recovery quota failure is visible and does not block SQLite", async (t) =>
   assert.equal(await saving, true);
   assert.equal(editor.isDirty.value, false);
 });
+
+test("a new scene contributes to the running word total exactly once", async (t) => {
+  const { book, editor, guard, pending } = setup(t);
+  assert.equal(book.totalSystemWords.value, 2);
+  editor.openDraft();
+  editor.currentContent.value = "Новый текст";
+  assert.equal(book.totalSystemWords.value, 4);
+  const save = guard.saveNow();
+  accept(pending[0]);
+  await save;
+  assert.equal(book.totalSystemWords.value, 4);
+  book.selectEnterpriseStory(other);
+  editor.currentContent.value += " и лес";
+  assert.equal(book.totalSystemWords.value, 6);
+});

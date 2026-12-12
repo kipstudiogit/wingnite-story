@@ -1,7 +1,10 @@
 <!-- Copyright (C) 2026 Kettle Ignition Power Studio (K. I. P. Studio) -->
 <!-- SPDX-License-Identifier: GPL-3.0-only -->
 <script setup lang="ts">
-import { ref } from "vue";
+import { ref, watch } from "vue";
+import { useI18n } from "../../i18n";
+
+const { t } = useI18n();
 
 const { isOpen, title } = defineProps<{
   isOpen: boolean;
@@ -17,7 +20,15 @@ const touchCurrentY = ref(0);
 const sheetTranslateY = ref(0);
 const isDragging = ref(false);
 
+function resetDrag() {
+  isDragging.value = false;
+  sheetTranslateY.value = 0;
+}
+
+watch(() => isOpen, resetDrag);
+
 function handleTouchStart(e: TouchEvent) {
+  if (e.touches.length !== 1) return resetDrag();
   touchStartY.value = e.touches[0].clientY;
   touchCurrentY.value = touchStartY.value;
   isDragging.value = true;
@@ -27,9 +38,7 @@ function handleTouchMove(e: TouchEvent) {
   if (!isDragging.value) return;
   touchCurrentY.value = e.touches[0].clientY;
   const delta = touchCurrentY.value - touchStartY.value;
-  if (delta > 0) {
-    sheetTranslateY.value = delta;
-  }
+  sheetTranslateY.value = Math.max(0, delta);
 }
 
 function handleTouchEnd() {
@@ -46,6 +55,10 @@ function handleTouchEnd() {
   <div v-if="isOpen" class="bottom-sheet-backdrop" @click="emit('close')">
     <div
       class="bottom-sheet-surface"
+      role="dialog"
+      aria-modal="true"
+      :aria-label="title"
+      @keydown.esc.stop="emit('close')"
       :style="{ transform: sheetTranslateY > 0 ? `translateY(${sheetTranslateY}px)` : undefined }"
       @click.stop
     >
@@ -54,6 +67,7 @@ function handleTouchEnd() {
         @touchstart="handleTouchStart"
         @touchmove="handleTouchMove"
         @touchend="handleTouchEnd"
+        @touchcancel="resetDrag"
       >
         <span class="sheet-pill"></span>
       </div>
@@ -63,9 +77,10 @@ function handleTouchEnd() {
         @touchstart="handleTouchStart"
         @touchmove="handleTouchMove"
         @touchend="handleTouchEnd"
+        @touchcancel="resetDrag"
       >
         <h3 class="sheet-title">{{ title }}</h3>
-        <button class="sheet-close-btn" @click="emit('close')">✕</button>
+        <button class="sheet-close-btn" :aria-label="t('common.close')" @click="emit('close')">✕</button>
       </header>
 
       <div class="sheet-content-scroll">
@@ -91,14 +106,21 @@ function handleTouchEnd() {
   background: var(--bg-surface-solid);
   border-top: 1px solid var(--border-strong);
   border-radius: 24px 24px 0 0;
-  max-height: calc(88dvh - var(--safe-top));
+  max-height: calc(100% - var(--safe-top) - 6px);
+  width: min(100%, 720px);
+  margin-inline: auto;
   display: flex;
   flex-direction: column;
   box-shadow: 0 -12px 48px rgba(0, 0, 0, 0.55);
-  padding-bottom: max(16px, var(--safe-bottom));
+  padding-bottom: max(6px, var(--safe-bottom));
   animation: sheet-slide-up 0.28s cubic-bezier(0.16, 1, 0.3, 1);
   transition: transform 0.15s ease-out;
-  touch-action: pan-y;
+  overscroll-behavior: contain;
+}
+
+.sheet-drag-handle-bar, .sheet-header {
+  touch-action: none;
+  flex-shrink: 0;
 }
 
 .sheet-drag-handle-bar {
@@ -119,7 +141,7 @@ function handleTouchEnd() {
   display: flex;
   justify-content: space-between;
   align-items: center;
-  padding: 8px max(20px, var(--safe-right)) 14px max(20px, var(--safe-left));
+  padding: 2px max(14px, var(--safe-right)) 6px max(14px, var(--safe-left));
   border-bottom: 1px solid var(--border);
   user-select: none;
 }
@@ -134,8 +156,8 @@ function handleTouchEnd() {
   background: var(--bg-card);
   border: 1px solid var(--border);
   color: var(--text-muted);
-  width: 36px;
-  height: 36px;
+  width: 44px;
+  height: 44px;
   border-radius: 50%;
   cursor: pointer;
   display: flex;
@@ -148,8 +170,17 @@ function handleTouchEnd() {
   overflow-y: auto;
   overscroll-behavior-y: contain;
   padding: 16px max(18px, var(--safe-right)) 16px max(18px, var(--safe-left));
-  flex: 1;
+  min-height: 0;
+  flex: 1 1 auto;
   -webkit-overflow-scrolling: touch;
+}
+
+.keyboard-active .sheet-drag-handle-bar {
+  display: none;
+}
+
+.keyboard-active .sheet-content-scroll {
+  padding-block: 8px;
 }
 
 @keyframes sheet-slide-up {

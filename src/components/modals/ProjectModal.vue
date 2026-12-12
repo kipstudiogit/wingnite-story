@@ -36,8 +36,6 @@ function handleConfirm() {
     title: title.value.trim(),
     description: description.value.trim(),
   });
-  title.value = "";
-  description.value = "";
 }
 </script>
 
@@ -53,7 +51,7 @@ function handleConfirm() {
           class="modal-input"
           :placeholder="t('projects.titlePlaceholder')"
           autofocus
-          @keydown.enter="handleConfirm"
+          @keydown.enter="!$event.isComposing && handleConfirm()"
         />
         <textarea
           v-model="description"

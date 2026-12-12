@@ -1,7 +1,7 @@
 <!-- Copyright (C) 2026 Kettle Ignition Power Studio (K. I. P. Studio) -->
 <!-- SPDX-License-Identifier: GPL-3.0-only -->
 <script setup lang="ts">
-import { ref, computed, watch, onMounted, onUnmounted } from "vue";
+import { ref, computed, toRef, watch, onMounted, onUnmounted } from "vue";
 import { invoke } from "@tauri-apps/api/core";
 import { DEFAULT_BOOK_WORD_GOAL, THEME_META_COLORS } from "./constants/app";
 import { useI18n } from "./i18n";
@@ -23,7 +23,6 @@ import type {
   EnterpriseStoryItem,
   ProjectItem,
   StudioViewMode,
-  ThemeMode,
 } from "./types";
 
 import SplashScreen from "./components/SplashScreen.vue";
@@ -46,7 +45,6 @@ import AppNotifications from "./components/common/AppNotifications.vue";
 
 import MobileHeader from "./components/mobile/MobileHeader.vue";
 import MobileNavigation from "./components/mobile/MobileNavigation.vue";
-import MobileKeyboardBar from "./components/mobile/MobileKeyboardBar.vue";
 import MobileTocSheet from "./components/mobile/MobileTocSheet.vue";
 import MobileMenuSheet from "./components/mobile/MobileMenuSheet.vue";
 
@@ -104,7 +102,9 @@ const {
 const {
   isMobile,
   isKeyboardOpen,
-  scrollToCursor,
+  viewport,
+  viewportStyle,
+  shareOrExportFile,
   syncAndroidThemeColor,
 } = useDevice();
 
@@ -134,7 +134,8 @@ const {
   () => activeProjectId.value,
   currentProjectTitle,
   exportProjectWstory,
-  importProjectWstory
+  importProjectWstory,
+  shareOrExportFile
 );
 
 useLifecycle(suspend);
@@ -147,6 +148,7 @@ useKeyboardShortcuts({
     tocOpen.value = false;
     mobileMenuOpen.value = false;
     showProjectModal.value = false;
+    writingFocus.value = false;
   },
 });
 
@@ -154,9 +156,10 @@ const isBackendLoaded = ref(false);
 const showSplash = ref(true);
 
 const currentTab = ref<AppTab>("studio");
-const currentTheme = ref<ThemeMode>("obsidian");
+const currentTheme = toRef(() => settings.value.theme);
 const studioMode = ref<StudioViewMode>("split");
-const fontSize = ref<number>(18);
+const fontSize = toRef(() => settings.value.fontSize);
+const writingFocus = ref(false);
 const plotTwist = ref<string>("");
 const tocOpen = ref<boolean>(false);
 const paletteOpen = ref<boolean>(false);
@@ -179,7 +182,13 @@ function showToast(msg: string, kind: "success" | "error" = "success", durationM
   }, durationMs);
 }
 
-const showMobileDock = computed(() => isMobile.value && !isKeyboardOpen.value);
+const showMobileDock = computed(() => isMobile.value && !isKeyboardOpen.value && !writingFocus.value);
+const lowKeyboard = computed(() => isMobile.value && isKeyboardOpen.value && viewport.value.height < 260);
+
+watch([isMobile, currentTab], () => {
+  writingFocus.value = false;
+  mobileMenuOpen.value = false;
+});
 
 const targetBookGoal = computed(() => settings.value.bookWordGoal || DEFAULT_BOOK_WORD_GOAL);
 
@@ -380,23 +389,6 @@ function insertTwistToActiveScene() {
   currentTab.value = "studio";
 }
 
-function handleMobileInsert(prefix: string, suffix: string, placeholder = "") {
-  const textarea = document.querySelector(".enterprise-textarea") as HTMLTextAreaElement | null;
-  if (!textarea || textarea.readOnly || changing.value) return;
-  const start = textarea.selectionStart;
-  const end = textarea.selectionEnd;
-  const selected = currentContent.value.substring(start, end) || placeholder;
-  const replacement = prefix + selected + suffix;
-
-  currentContent.value =
-    currentContent.value.substring(0, start) + replacement + currentContent.value.substring(end);
-  requestAnimationFrame(() => {
-    textarea.focus();
-    textarea.setSelectionRange(start + prefix.length, start + prefix.length + selected.length);
-    scrollToCursor(textarea);
-  });
-}
-
 function openNewDraft(category?: string) {
   return afterSave(() => {
     editor.openDraft(category);
@@ -457,7 +449,7 @@ onUnmounted(() => {
 </script>
 
 <template>
-  <div :class="['studio-app-shell', `theme-${currentTheme}`, { 'mobile-platform': isMobile, 'keyboard-active': isKeyboardOpen }]">
+  <div :style="viewportStyle" :class="['studio-app-shell', `theme-${currentTheme}`, { 'mobile-platform': isMobile, 'keyboard-active': isKeyboardOpen, 'low-keyboard': lowKeyboard }]">
     <div class="cyber-grid-overlay"></div>
 
     <input ref="wstoryFileInputRef" type="file" accept=".wstory,.json" style="display: none" @change="handleWstoryFileChange" />
@@ -518,6 +510,9 @@ onUnmounted(() => {
 
     <MobileHeader
       v-if="isMobile"
+      v-show="!lowKeyboard"
+      :focused="writingFocus"
+      @exit-focus="writingFocus = false"
       :current-title="currentTitle"
       :current-words="currentWords"
       :current-revision="currentRevision"
@@ -555,8 +550,8 @@ onUnmounted(() => {
     <WorkbenchSubtoolbar
       v-if="!isMobile && currentTab !== 'settings'"
       v-model:studio-mode="studioMode"
-      v-model:current-theme="currentTheme"
-      v-model:font-size="fontSize"
+      v-model:current-theme="settings.theme"
+      v-model:font-size="settings.fontSize"
       :current-tab="currentTab"
       @export-wstory="runExport(exportWstory)"
       @export-txt="runExport(exportTxtBook)"
@@ -568,6 +563,8 @@ onUnmounted(() => {
     <main class="workbench-main-stage" :inert="changing || !editor.project.value">
       <ReaderView
         v-if="currentTab === 'reader'"
+        :story-id="activeId"
+        :project-id="activeProjectId"
         :title="currentTitle"
         :category="currentCategory"
         :content="currentContent"
@@ -590,6 +587,9 @@ onUnmounted(() => {
         :studio-mode="studioMode"
         :font-size="fontSize"
         :has-active="!!activeId"
+        v-model:writing-focus="writingFocus"
+        :mobile="isMobile"
+        :is-syncing="isSyncing"
         :compact-keyboard-mode="isMobile && isKeyboardOpen"
         :operator="activeOperator"
         :story-id="activeId"
@@ -644,13 +644,6 @@ onUnmounted(() => {
       />
     </main>
 
-    <MobileKeyboardBar
-      v-if="isMobile && currentTab === 'studio'"
-      :is-syncing="isSyncing"
-      @insert="handleMobileInsert"
-      @save="handleSave"
-    />
-
     <MobileNavigation
       v-if="showMobileDock"
       v-model:current-tab="currentTab"
@@ -693,6 +686,7 @@ onUnmounted(() => {
       @close="mobileMenuOpen = false"
       @switch-project="(id) => { selectProject(id); mobileMenuOpen = false }"
       @new-project="openCreateProjectModal(); mobileMenuOpen = false"
+      @edit-project="(book) => { openEditProjectModal(book); mobileMenuOpen = false }"
       @export-wstory="runExport(exportWstory)"
       @import-wstory="wstoryFileInputRef?.click()"
       @export-txt="runExport(exportTxtBook)"
@@ -701,7 +695,7 @@ onUnmounted(() => {
       @select-tab="(tab) => { currentTab = tab; mobileMenuOpen = false }"
       @open-search="paletteOpen = true; mobileMenuOpen = false"
       @get-twist="getTwist"
-      @set-theme="(th) => (currentTheme = th)"
+      @set-theme="(th) => (settings.theme = th)"
       @export-html="runExport(exportHtmlBook)"
       @export-md="runExport(exportMarkdownBook)"
     />
@@ -722,6 +716,11 @@ onUnmounted(() => {
 }
 
 .studio-app-shell.mobile-platform {
+  position: fixed;
+  top: var(--viewport-top, 0px);
+  height: var(--viewport-height, 100%);
+  width: 100%;
+  contain: paint;
   user-select: none;
 }
 

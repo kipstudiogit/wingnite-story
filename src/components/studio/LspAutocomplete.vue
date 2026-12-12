@@ -117,11 +117,28 @@ const { t } = useI18n();
   color: rgba(255, 255, 255, 0.85);
 }
 
-@media (max-width: 900px) {
-  .lsp-autocomplete-popup {
-    top: 10px;
-    left: 10px;
-    width: calc(100% - 20px);
-  }
+.handheld .lsp-autocomplete-popup {
+  position: static;
+  flex-shrink: 0;
+  width: 100%;
+  box-shadow: none;
 }
+
+.handheld .lsp-popup-header,
+.handheld .sug-preview {
+  display: none;
+}
+
+.handheld .lsp-items-list {
+  flex-direction: row;
+  overflow: auto hidden;
+  scrollbar-width: none;
+}
+
+.handheld .lsp-item-row {
+  min-height: 44px;
+  white-space: nowrap;
+  flex-shrink: 0;
+}
+
 </style>

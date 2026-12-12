@@ -3,6 +3,7 @@
 
 import { ref, computed, onMounted, onUnmounted } from "vue";
 import { invoke } from "@tauri-apps/api/core";
+import { trackViewport } from "../utils/viewport";
 import { useI18n } from "../i18n";
 
 export interface ExportResult {
@@ -13,45 +14,38 @@ export interface ExportResult {
 export function useDevice() {
   const { t } = useI18n();
 
-  const windowWidth = ref(window.innerWidth);
-  const windowHeight = ref(window.innerHeight);
-  const viewportHeight = ref(
-    window.visualViewport ? window.visualViewport.height : window.innerHeight
-  );
-  const isTouchDevice = ref(false);
-  const isKeyboardOpen = ref(false);
-  const keyboardHeight = ref(0);
-
-  function handleResize() {
-    windowWidth.value = window.innerWidth;
-    windowHeight.value = window.innerHeight;
+  const measure = trackViewport();
+  const touch = navigator.maxTouchPoints > 0 || window.matchMedia("(pointer: coarse)").matches;
+  function readViewport() {
+    const visual = window.visualViewport;
+    const active = document.activeElement;
+    const editing = active instanceof HTMLElement && (active.isContentEditable ||
+      active.matches("textarea:read-write, input:read-write:not([type=range]):not([type=checkbox])"));
+    return measure({
+      width: window.innerWidth,
+      height: window.innerHeight,
+      visibleHeight: visual?.height ?? window.innerHeight,
+      offsetTop: visual?.offsetTop ?? 0,
+      scale: visual?.scale ?? 1,
+      editing,
+      touch,
+    });
   }
 
-  function handleViewportChange() {
-    if (window.visualViewport) {
-      const vh = window.visualViewport.height;
-      viewportHeight.value = vh;
-      const heightDifference = window.innerHeight - vh;
-      const opened = heightDifference > 140;
-      isKeyboardOpen.value = opened;
-      keyboardHeight.value = opened ? heightDifference : 0;
-    }
-  }
+  const viewport = ref(readViewport());
+  const isMobile = computed(() => viewport.value.mobile);
+  const isKeyboardOpen = computed(() => viewport.value.keyboard);
+  const viewportStyle = computed(() => isMobile.value ? {
+    "--viewport-height": `${viewport.value.height}px`,
+    "--viewport-top": `${viewport.value.top}px`,
+  } : undefined);
+  let frame = 0;
 
-  function scrollToCursor(textarea: HTMLTextAreaElement | null) {
-    if (!textarea) return;
-    requestAnimationFrame(() => {
-      const cursorPosition = textarea.selectionStart;
-      const textBeforeCursor = textarea.value.substring(0, cursorPosition);
-      const lines = textBeforeCursor.split("\n");
-      const currentLineIndex = lines.length;
-      const approxLineHeight = 28;
-      const targetScroll = Math.max(0, currentLineIndex * approxLineHeight - 120);
-
-      textarea.scrollTo({
-        top: targetScroll,
-        behavior: "smooth",
-      });
+  function scheduleMeasure() {
+    if (frame) return;
+    frame = requestAnimationFrame(() => {
+      frame = 0;
+      viewport.value = readViewport();
     });
   }
 
@@ -123,41 +117,29 @@ export function useDevice() {
     }
   }
 
+  const listeners: [EventTarget, string][] = [
+    [window, "resize"], [window, "pageshow"], [document, "focusin"], [document, "focusout"],
+    [document, "visibilitychange"],
+  ];
+  if (window.visualViewport) {
+    listeners.push([window.visualViewport, "resize"], [window.visualViewport, "scroll"]);
+  }
+
   onMounted(() => {
-    isTouchDevice.value =
-      "ontouchstart" in window ||
-      navigator.maxTouchPoints > 0 ||
-      window.matchMedia("(pointer: coarse)").matches;
-
-    window.addEventListener("resize", handleResize);
-
-    if (window.visualViewport) {
-      window.visualViewport.addEventListener("resize", handleViewportChange);
-      window.visualViewport.addEventListener("scroll", handleViewportChange);
-    }
+    for (const [target, type] of listeners) target.addEventListener(type, scheduleMeasure);
+    scheduleMeasure();
   });
 
   onUnmounted(() => {
-    window.removeEventListener("resize", handleResize);
-    if (window.visualViewport) {
-      window.visualViewport.removeEventListener("resize", handleViewportChange);
-      window.visualViewport.removeEventListener("scroll", handleViewportChange);
-    }
-  });
-
-  const isMobile = computed(() => {
-    return windowWidth.value <= 900 || (isTouchDevice.value && windowWidth.value <= 1080);
+    cancelAnimationFrame(frame);
+    for (const [target, type] of listeners) target.removeEventListener(type, scheduleMeasure);
   });
 
   return {
-    windowWidth,
-    windowHeight,
-    viewportHeight,
-    isTouchDevice,
-    isKeyboardOpen,
-    keyboardHeight,
+    viewport,
+    viewportStyle,
     isMobile,
-    scrollToCursor,
+    isKeyboardOpen,
     syncAndroidThemeColor,
     shareOrExportFile,
   };

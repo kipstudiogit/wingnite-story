@@ -1,6 +1,8 @@
 <!-- Copyright (C) 2026 Kettle Ignition Power Studio (K. I. P. Studio) -->
 <!-- SPDX-License-Identifier: GPL-3.0-only -->
 <script setup lang="ts">
+import { computed } from "vue";
+import MobileTextSize from "./MobileTextSize.vue";
 import MobileDrawerSheet from "./MobileDrawerSheet.vue";
 import type { AppTab, ProjectItem, ThemeMode } from "../../types";
 import { useI18n, type LocaleCode } from "../../i18n";
@@ -23,6 +25,7 @@ const emit = defineEmits<{
   (e: "close"): void;
   (e: "switchProject", id: string): void;
   (e: "newProject"): void;
+  (e: "editProject", project: ProjectItem): void;
   (e: "exportWstory"): void;
   (e: "importWstory"): void;
   (e: "checkUpdate"): void;
@@ -36,6 +39,7 @@ const emit = defineEmits<{
   (e: "importTxt"): void;
 }>();
 
+const activeProject = computed(() => projects.find((item) => item.id === activeProjectId));
 const { t, locale, availableLocales, setLocale } = useI18n();
 </script>
 
@@ -46,6 +50,8 @@ const { t, locale, availableLocales, setLocale } = useI18n();
     @close="emit('close')"
   >
     <div class="mobile-menu-grid">
+      <button class="menu-chip-btn accent" @click="emit('openSearch')">⌕ {{ t("common.search") }}</button>
+      <MobileTextSize />
       <div class="menu-action-block">
         <h4>{{ t("projects.title") }}</h4>
         <div class="menu-btn-row">
@@ -57,6 +63,11 @@ const { t, locale, availableLocales, setLocale } = useI18n();
           >
             {{ p.title }}
           </button>
+          <button
+            v-if="activeProject"
+            class="menu-chip-btn"
+            @click="emit('editProject', activeProject)"
+          >{{ t("projects.editTooltip") }}</button>
           <button class="menu-chip-btn accent" @click="emit('newProject')">
             {{ t("projects.newProject") }}
           </button>
@@ -90,7 +101,6 @@ const { t, locale, availableLocales, setLocale } = useI18n();
       <div class="menu-action-block">
         <h4>{{ t("mobile.modulesTitle") }}</h4>
         <div class="menu-btn-row">
-          <button class="menu-chip-btn accent" @click="emit('openSearch')">⌕ {{ t("common.search") }}</button>
           <button class="menu-chip-btn" @click="emit('selectTab', 'timeline')">{{ t("nav.timeline") }}</button>
           <button class="menu-chip-btn" @click="emit('selectTab', 'graph')">{{ t("nav.graph") }}</button>
           <button class="menu-chip-btn accent-purple" @click="emit('selectTab', 'settings')">⚙ {{ t("nav.settings") }}</button>
@@ -153,9 +163,11 @@ const { t, locale, availableLocales, setLocale } = useI18n();
   border: 1px solid var(--border);
   color: var(--text-main);
   border-radius: 10px;
-  min-height: 42px;
+  min-height: 44px;
+  overflow-wrap: anywhere;
+  max-width: 100%;
   padding: 10px 14px;
-  font-size: 12px;
+  font-size: 14px;
   font-weight: 700;
   cursor: pointer;
 }
@@ -183,7 +195,7 @@ const { t, locale, availableLocales, setLocale } = useI18n();
   border: 1px solid var(--border);
   color: var(--text-muted);
   border-radius: 8px;
-  min-height: 38px;
+  min-height: 44px;
   padding: 8px 12px;
   font-size: 11px;
   font-weight: 700;
@@ -203,7 +215,7 @@ const { t, locale, availableLocales, setLocale } = useI18n();
   border-radius: 12px;
   min-height: 44px;
   padding: 12px;
-  font-size: 12px;
+  font-size: 14px;
   font-weight: 700;
   cursor: pointer;
   text-align: center;

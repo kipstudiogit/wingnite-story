@@ -2,6 +2,8 @@
 // SPDX-License-Identifier: GPL-3.0-only
 
 export interface AppSettings {
+  fontSize: number;
+  theme: ThemeMode;
   editorFontFamily: string;
   editorLineHeight: number;
   canvasMaxWidth: string;

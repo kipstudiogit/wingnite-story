@@ -2,11 +2,14 @@
 <!-- SPDX-License-Identifier: GPL-3.0-only -->
 <script setup lang="ts">
 import { ref, computed } from "vue";
+import { useReaderPosition } from "../composables/useReaderPosition";
 import { renderMarkdown } from "../utils/markdown";
 import { useHaptics } from "../composables/useHaptics";
 import { useI18n } from "../i18n";
 
-const { title, category, content, fontSize, hasPrev, hasNext } = defineProps<{
+const { storyId, projectId, title, category, content, fontSize, hasPrev, hasNext } = defineProps<{
+  storyId: string;
+  projectId: string;
   title: string;
   category: string;
   content: string;
@@ -29,7 +32,9 @@ type ReaderAtmosphere = "ivory" | "parchment" | "sepia" | "midnight";
 
 const atmosphere = ref<ReaderAtmosphere>("parchment");
 const isSpreadMode = ref(true);
-const isBookmarkActive = ref(false);
+const { page, onScroll, toggleBookmark, isBookmarkActive } = useReaderPosition(
+  () => projectId, () => storyId
+);
 const columnWidth = ref<"narrow" | "standard" | "wide">("standard");
 
 const renderedHtml = computed(() => renderMarkdown(content));
@@ -49,14 +54,10 @@ function handleReaderClick(e: MouseEvent) {
   }
 }
 
-function toggleBookmark() {
-  isBookmarkActive.value = !isBookmarkActive.value;
-  vibrateLight();
-}
 </script>
 
 <template>
-  <section :class="['stage-reader', `atmosphere-${atmosphere}`, `width-${columnWidth}`, { 'spread-active': isSpreadMode }]">
+  <section ref="page" @scroll.passive="onScroll" :class="['stage-reader', `atmosphere-${atmosphere}`, `width-${columnWidth}`, { 'spread-active': isSpreadMode }]">
     <div class="reader-floating-hud">
       <div class="hud-group">
         <button :class="['hud-pill-btn', { active: atmosphere === 'ivory' }]" @click="atmosphere = 'ivory'">
@@ -93,13 +94,16 @@ function toggleBookmark() {
     </div>
 
     <div class="book-tome-chassis" :style="{ fontSize: `${fontSize}px` }">
-      <div
+      <button
+        v-if="storyId"
+        :aria-label="t('reader.bookmarkTooltip')"
+        :aria-pressed="isBookmarkActive"
         :class="['silk-bookmark-ribbon', { saved: isBookmarkActive }]"
         :title="t('reader.bookmarkTooltip')"
-        @click="toggleBookmark"
+        @click="toggleBookmark(); vibrateLight()"
       >
         <span class="ribbon-shine"></span>
-      </div>
+      </button>
 
       <div class="book-running-header">
         <span class="header-left-col">«{{ t("common.appName") }}»</span>
@@ -202,6 +206,7 @@ function toggleBookmark() {
 }
 
 .reader-floating-hud {
+  flex-shrink: 0;
   display: flex;
   align-items: center;
   gap: 8px;
@@ -266,6 +271,11 @@ function toggleBookmark() {
 
 .book-tome-chassis {
   width: 100%;
+  overflow-wrap: anywhere;
+  --text-main: var(--book-text);
+  --text-pure: var(--book-text);
+  --accent-cyan: var(--book-gold);
+  --accent-gold: var(--book-gold);
   max-width: 860px;
   background: var(--book-bg);
   color: var(--book-text);
@@ -305,6 +315,7 @@ function toggleBookmark() {
 }
 
 .silk-bookmark-ribbon {
+  border: 0;
   position: absolute;
   top: -6px;
   right: 40px;
@@ -450,7 +461,7 @@ function toggleBookmark() {
 }
 
 .btn-nav-chapter {
-  background: var(--bg-card);
+  background: var(--book-bg);
   border: 1px solid var(--book-border);
   color: var(--book-text);
   padding: 10px 16px;
@@ -484,18 +495,18 @@ function toggleBookmark() {
   }
 
   .book-tome-chassis {
-    padding: 36px 18px;
+    padding: 42px clamp(12px, 4vw, 18px);
     border-radius: 16px;
   }
 
   .silk-bookmark-ribbon {
     right: 18px;
-    width: 20px;
+    width: 44px;
     height: 44px;
   }
 
   .sheet-main-title {
-    font-size: 1.85em;
+    font-size: clamp(24px, 1.85em, 36px);
   }
 
   .book-running-header {

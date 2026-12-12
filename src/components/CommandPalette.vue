@@ -26,6 +26,8 @@ let searchTimer: number | null = null;
 
 watch(search, (query) => {
   if (searchTimer) clearTimeout(searchTimer);
+  ftsResults.value = [];
+  selectedIndex.value = 0;
   const q = query.trim();
   if (!q) {
     ftsResults.value = [];
@@ -33,13 +35,13 @@ watch(search, (query) => {
   }
   searchTimer = window.setTimeout(async () => {
     try {
-      ftsResults.value = await invoke<FtsResultItem[]>("execute_fts_search", {
+      const hits = await invoke<FtsResultItem[]>("execute_fts_search", {
         query: q,
         projectId,
       });
-      selectedIndex.value = 0;
+      if (query === search.value) ftsResults.value = hits;
     } catch {
-      ftsResults.value = [];
+      if (query === search.value) ftsResults.value = [];
     }
   }, 60);
 });
@@ -85,6 +87,7 @@ const displayItems = computed(() => {
 });
 
 function handleKeyDown(e: KeyboardEvent) {
+  if (e.isComposing) return;
   if (e.key === "ArrowDown") {
     e.preventDefault();
     if (displayItems.value.length > 0) {
@@ -127,9 +130,11 @@ onUnmounted(() => {
           ref="inputRef"
           v-model="search"
           class="cmd-input"
+          type="search"
+          enterkeyhint="search"
           :placeholder="t('palette.placeholder')"
         />
-        <button class="cmd-shortcut-tag" @click="emit('close')">ESC</button>
+        <button class="cmd-shortcut-tag" :aria-label="t('common.close')" @click="emit('close')">ESC</button>
       </div>
 
       <div class="cmd-meta-bar">
@@ -312,5 +317,32 @@ onUnmounted(() => {
   .cmd-hint-desktop {
     display: none;
   }
+}
+.mobile-platform .cmd-overlay {
+  padding: max(6px, var(--safe-top)) max(6px, var(--safe-right)) max(6px, var(--safe-bottom)) max(6px, var(--safe-left));
+}
+
+.mobile-platform .cmd-modal {
+  max-height: 100%;
+}
+
+.mobile-platform .cmd-search-row {
+  flex-shrink: 0;
+  padding-block: 4px;
+}
+
+.mobile-platform .item-badge {
+  max-width: 40%;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  overflow: hidden;
+}
+
+.mobile-platform .item-snippet {
+  overflow-wrap: anywhere;
+}
+
+.low-keyboard .cmd-meta-bar {
+  display: none;
 }
 </style>

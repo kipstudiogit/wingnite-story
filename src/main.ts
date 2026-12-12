@@ -6,6 +6,7 @@ import "./styles/reset.css";
 import "./styles/tokens.css";
 import "./styles/markdown.css";
 import "./styles/scrollbars.css";
+import "./styles/mobile.css";
 import "./i18n";
 import App from "./App.vue";
 

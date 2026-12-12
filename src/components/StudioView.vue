@@ -18,6 +18,9 @@ import { useRopeEditor } from "../composables/useRopeEditor";
 import { useHaptics } from "../composables/useHaptics";
 import { useAppSettings } from "../composables/useAppSettings";
 import { useI18n } from "../i18n";
+import MobileKeyboardBar from "./mobile/MobileKeyboardBar.vue";
+import MobileSceneSheet from "./mobile/MobileSceneSheet.vue";
+import { useWritingArea } from "../composables/useWritingArea";
 import StudioHeader from "./studio/StudioHeader.vue";
 import StudioToolbar from "./studio/StudioToolbar.vue";
 import AnalyticsDrawer from "./studio/AnalyticsDrawer.vue";
@@ -26,6 +29,7 @@ import VaultDrawer from "./studio/VaultDrawer.vue";
 import LspAutocomplete from "./studio/LspAutocomplete.vue";
 import LspTooltip from "./studio/LspTooltip.vue";
 
+const writingFocus = defineModel<boolean>("writingFocus", { default: false });
 const title = defineModel<string>("title", { required: true });
 const category = defineModel<string>("category", { required: true });
 const content = defineModel<string>("content", { required: true });
@@ -36,6 +40,8 @@ const {
   studioMode,
   fontSize,
   hasActive,
+  mobile,
+  isSyncing,
   compactKeyboardMode = false,
   operator = "Lead-Editor",
   storyId = "",
@@ -44,6 +50,8 @@ const {
   studioMode: StudioViewMode;
   fontSize: number;
   hasActive: boolean;
+  mobile: boolean;
+  isSyncing: boolean;
   compactKeyboardMode?: boolean;
   operator?: string;
   storyId?: string;
@@ -115,9 +123,26 @@ const {
 } = useRopeEditor(() => projectId, () => storyId || "");
 
 const activeDrawer = ref<StudioDrawerType>(null);
-const mobileActiveTab = ref<"editor" | "preview">("editor");
-const textareaRef = ref<HTMLTextAreaElement | null>(null);
-const renderedHtml = ref(renderMarkdown(content.value));
+const { textareaRef, textFocused, insert } = useWritingArea();
+const sceneOpen = ref(false);
+const mobilePreview = ref(false);
+const mode = computed(() => mobile ? (mobilePreview.value ? "preview" : "edit") : studioMode);
+const showPreview = computed(() => mode.value === "preview" || mode.value === "split");
+const showTools = computed(() => mobile && !writingFocus.value && !compactKeyboardMode && !activeDrawer.value);
+const renderedHtml = ref("");
+
+watch(() => mobile, () => {
+  sceneOpen.value = false;
+  mobilePreview.value = false;
+});
+
+watch([() => projectId, () => storyId], ([project, story], [oldProject, oldStory]) => {
+  if (project === oldProject && !oldStory && story) return;
+  sceneOpen.value = false;
+  activeDrawer.value = null;
+  mobilePreview.value = false;
+  if (textareaRef.value) textareaRef.value.scrollTop = 0;
+}, { flush: "post" });
 
 const isVaultLocked = computed(() => Boolean(vaultStatus.value?.isLocked));
 
@@ -141,6 +166,8 @@ let metricsDebounce: number | null = null;
 let hoverTimer: number | null = null;
 
 function toggleDrawer(drawer: Exclude<StudioDrawerType, null>) {
+  sceneOpen.value = false;
+  mobilePreview.value = false;
   activeDrawer.value = activeDrawer.value === drawer ? null : drawer;
   if (activeDrawer.value === "vault") {
     loadSnapshots();
@@ -173,15 +200,19 @@ watch(
   { immediate: true }
 );
 
+watch([showPreview, content], ([visible, text], previous) => {
+  if (parseDebounce) clearTimeout(parseDebounce);
+  if (!visible) return;
+  if (!previous?.[0]) renderedHtml.value = renderMarkdown(text);
+  else parseDebounce = window.setTimeout(() => {
+    renderedHtml.value = renderMarkdown(text);
+  }, 80);
+}, { immediate: true });
+
 watch(
   [content, locale],
   ([newText]) => {
     syncTextDelta(newText);
-
-    if (parseDebounce) clearTimeout(parseDebounce);
-    parseDebounce = window.setTimeout(() => {
-      renderedHtml.value = renderMarkdown(newText);
-    }, 40);
 
     if (metricsDebounce) clearTimeout(metricsDebounce);
     metricsDebounce = window.setTimeout(() => {
@@ -226,15 +257,17 @@ function inspectCursorToken(el: HTMLTextAreaElement) {
 function handleTextareaInput(e: Event) {
   if (isVaultLocked.value) return;
   const target = e.target as HTMLTextAreaElement;
-  evaluateCursorContext(content.value, target.selectionStart);
+  if (!(e as InputEvent).isComposing) evaluateCursorContext(target.value, target.selectionStart);
 }
 
 function handleTextareaCursorEvent(e: Event) {
   const target = e.target as HTMLTextAreaElement;
-  inspectCursorToken(target);
+  if (!mobile) inspectCursorToken(target);
+  else if (e.type === "click") closeSuggestions();
 }
 
 function handleTextareaKeydown(e: KeyboardEvent) {
+  if (e.isComposing) return;
   if (isSuggestionsOpen.value) {
     if (e.key === "Enter" || e.key === "Tab") {
       e.preventDefault();
@@ -329,31 +362,9 @@ function handleRestoreSnapshot(snap: SnapshotItem) {
 
 function wrapSelection(prefix: string, suffix: string, placeholder = "") {
   if (isVaultLocked.value) return;
-  const el = textareaRef.value;
-  if (!el) {
-    content.value += prefix + placeholder + suffix;
-    return;
-  }
-
-  const start = el.selectionStart;
-  const end = el.selectionEnd;
-  const selected = content.value.substring(start, end) || placeholder;
-  const replacement = prefix + selected + suffix;
-
-  if (typeof el.setRangeText === "function") {
-    el.setRangeText(replacement, start, end, "select");
-    content.value = el.value;
-    el.dispatchEvent(new Event("input", { bubbles: true }));
-  } else {
-    content.value =
-      content.value.substring(0, start) + replacement + content.value.substring(end);
-  }
-
+  closeSuggestions();
+  insert(prefix, suffix, placeholder);
   vibrateLight();
-  requestAnimationFrame(() => {
-    el.focus();
-    el.setSelectionRange(start + prefix.length, start + prefix.length + selected.length);
-  });
 }
 
 function handlePreviewClick(e: MouseEvent) {
@@ -385,29 +396,14 @@ onUnmounted(() => {
 </script>
 
 <template>
-  <section :class="['enterprise-workbench-studio', `mode-${studioMode}`]">
-    <div v-show="!compactKeyboardMode" class="mobile-dual-nav">
-      <button
-        :class="['dual-tab-pill', { active: mobileActiveTab === 'editor' }]"
-        @click="mobileActiveTab = 'editor'"
-      >
-        <span>{{ t("studio.editorTab") }}</span>
-      </button>
-      <button
-        :class="['dual-tab-pill', { active: mobileActiveTab === 'preview' }]"
-        @click="mobileActiveTab = 'preview'"
-      >
-        <span>{{ t("studio.previewTab") }}</span>
-      </button>
-    </div>
-
+  <section :class="['enterprise-workbench-studio', `mode-${mode}`, { handheld: mobile, focused: writingFocus }]">
     <div
-      v-show="studioMode !== 'preview' && (mobileActiveTab !== 'preview' || compactKeyboardMode)"
+      v-show="mode !== 'preview'"
       class="editor-chassis"
       :style="{ maxWidth: settings.canvasMaxWidth }"
     >
       <StudioHeader
-        v-show="!compactKeyboardMode"
+        v-if="!mobile"
         v-model:title="title"
         v-model:category="category"
         :revision="revision"
@@ -420,18 +416,18 @@ onUnmounted(() => {
         @delete="emit('delete')"
       />
 
-      <div v-if="isVaultLocked && !compactKeyboardMode" class="vault-locked-banner" @click="activeDrawer = 'vault'">
+      <div v-if="isVaultLocked && !activeDrawer && !compactKeyboardMode" class="vault-locked-banner" @click="activeDrawer = 'vault'">
         <span>🔒</span>
         <span>{{ t("studio.vaultLockedBanner") }}</span>
       </div>
 
-      <div v-if="anomalies.length > 0 && !compactKeyboardMode" class="lore-alert-strip" @click="activeDrawer = 'lore'">
+      <div v-if="anomalies.length > 0 && !mobile" class="lore-alert-strip" @click="activeDrawer = 'lore'">
         <span class="alert-icon">⚠️</span>
         <span class="alert-msg">{{ t("studio.loreAlert", { count: anomalies.length }) }}</span>
         <span class="alert-action">{{ t("studio.loreInspect") }}</span>
       </div>
 
-      <StudioToolbar v-if="!isVaultLocked && !compactKeyboardMode" @insert="wrapSelection" />
+      <StudioToolbar v-if="!isVaultLocked && !mobile" @insert="wrapSelection" />
 
       <div class="editor-viewport-well">
         <textarea
@@ -442,15 +438,18 @@ onUnmounted(() => {
           :style="{
             fontFamily: settings.editorFontFamily,
             lineHeight: settings.editorLineHeight,
-            fontSize: `${fontSize}px`,
+            fontSize: `${mobile ? Math.max(16, fontSize) : fontSize}px`,
           }"
           :placeholder="t('studio.editorPlaceholder')"
-          autofocus
+          :autofocus="!mobile"
+          :aria-label="t('studio.editorPlaceholder')"
+          autocapitalize="sentences"
+          @focus="textFocused = true"
           @input="handleTextareaInput"
           @keydown="handleTextareaKeydown"
           @click="handleTextareaCursorEvent"
           @keyup="handleTextareaCursorEvent"
-          @blur="dismissHover"
+          @blur="textFocused = false; dismissHover(); closeSuggestions()"
         ></textarea>
 
         <LspAutocomplete
@@ -462,7 +461,7 @@ onUnmounted(() => {
         />
 
         <LspTooltip
-          v-if="isHoverActive && hoverInfo"
+          v-if="!mobile && isHoverActive && hoverInfo"
           :hover-info="hoverInfo"
           :coordinates="hoverCoordinates"
         />
@@ -507,7 +506,7 @@ onUnmounted(() => {
         />
       </div>
 
-      <footer v-show="!compactKeyboardMode" class="editor-bottom-hud">
+      <footer v-if="!mobile" class="editor-bottom-hud">
         <div class="hud-goal-track">
           <span class="hud-label">{{ t("studio.wordsStat", { count: metrics.wordCount }) }}</span>
           <span class="hud-label">{{ t("studio.charsStat", { count: metrics.charCount }) }}</span>
@@ -522,11 +521,11 @@ onUnmounted(() => {
     </div>
 
     <div
-      v-if="(studioMode === 'split' || studioMode === 'preview' || mobileActiveTab === 'preview') && !compactKeyboardMode"
-      v-show="mobileActiveTab === 'preview' || studioMode === 'split' || studioMode === 'preview'"
-      :class="['preview-chassis', { 'full-screen-preview': studioMode === 'preview' || mobileActiveTab === 'preview' }]"
+      v-if="showPreview"
+      :key="storyId"
+      class="preview-chassis"
     >
-      <div class="preview-toolbar-meta" v-if="studioMode === 'preview' || mobileActiveTab === 'preview'">
+      <div class="preview-toolbar-meta" v-if="mode === 'preview'">
         <span class="preview-badge-category">{{ category }}</span>
         <h2 class="preview-title-heading">{{ title }}</h2>
       </div>
@@ -540,6 +539,36 @@ onUnmounted(() => {
         @mouseout="handlePreviewMouseout"
       ></div>
     </div>
+    <MobileKeyboardBar
+      v-if="mobile && textFocused && !isVaultLocked && !activeDrawer && !sceneOpen && !mobilePreview"
+      :is-syncing="isSyncing"
+      @insert="wrapSelection"
+      @save="emit('save')"
+      @dismiss="textareaRef?.blur()"
+    />
+
+    <div v-if="showTools" class="studio-actions">
+      <button @click="sceneOpen = true">
+        {{ t("mobile.scene") }}
+        <span v-if="anomalies.length" class="alert-count">{{ anomalies.length }}</span>
+      </button>
+      <button :aria-pressed="mobilePreview" @click="mobilePreview = !mobilePreview">
+        {{ mobilePreview ? t("subtoolbar.modes.edit") : t("subtoolbar.modes.preview") }}
+      </button>
+      <button @click="writingFocus = true">{{ t("subtoolbar.modes.zen") }}</button>
+    </div>
+
+    <MobileSceneSheet
+      v-if="mobile && sceneOpen"
+      v-model:title="title"
+      v-model:category="category"
+      :locked="isVaultLocked"
+      :has-active="hasActive"
+      :anomalies="anomalies.length"
+      @close="sceneOpen = false"
+      @inspect="toggleDrawer"
+      @delete="sceneOpen = false; emit('delete')"
+    />
   </section>
 </template>
 
@@ -552,31 +581,6 @@ onUnmounted(() => {
   height: 100%;
   background: var(--bg-deep);
   position: relative;
-}
-
-.mobile-dual-nav {
-  display: none;
-}
-
-.dual-tab-pill {
-  flex: 1;
-  padding: 9px 12px;
-  min-height: 38px;
-  background: var(--bg-card);
-  border: 1px solid var(--border);
-  border-radius: 10px;
-  font-size: 13px;
-  font-weight: 700;
-  color: var(--text-muted);
-  cursor: pointer;
-  transition: all 0.2s ease;
-}
-
-.dual-tab-pill.active {
-  background: var(--accent-indigo);
-  border-color: var(--accent-indigo);
-  color: #fff;
-  box-shadow: 0 2px 10px var(--accent-indigo-glow);
 }
 
 .enterprise-workbench-studio.mode-split .editor-chassis {
@@ -732,35 +736,71 @@ onUnmounted(() => {
   margin: 0 auto;
 }
 
-@media (max-width: 900px) {
-  .enterprise-workbench-studio {
-    flex-direction: column !important;
-  }
-
-  .mobile-dual-nav {
-    display: flex !important;
-    width: 100% !important;
-    padding: 8px max(12px, var(--safe-right)) 8px max(12px, var(--safe-left));
-    background: var(--bg-surface-solid);
-    border-bottom: 1px solid var(--border);
-    gap: 8px;
-    flex-shrink: 0;
-  }
-
-  .editor-chassis {
-    padding: 8px max(10px, var(--safe-right)) 8px max(10px, var(--safe-left));
-    width: 100% !important;
-    border-right: none !important;
-  }
-
-  .editor-viewport-well {
-    padding: 12px;
-    border-radius: 14px;
-  }
-
-  .preview-chassis {
-    padding: 14px max(14px, var(--safe-right)) 24px max(14px, var(--safe-left));
-    width: 100% !important;
-  }
+.handheld {
+  flex-direction: column;
+  min-width: 0;
 }
+
+.handheld .editor-chassis,
+.handheld .preview-chassis {
+  min-height: 0;
+  width: 100%;
+  flex: 1;
+  height: auto;
+  overflow-wrap: anywhere;
+}
+
+.handheld .editor-chassis {
+  padding: 6px max(8px, var(--safe-right)) 0 max(8px, var(--safe-left));
+  gap: 6px;
+}
+
+.handheld .editor-viewport-well {
+  padding: clamp(2px, 2vh, 10px) 12px;
+  border-radius: 14px;
+  flex-direction: column;
+}
+
+.handheld .enterprise-textarea {
+  min-height: 0;
+  overscroll-behavior: contain;
+}
+
+.handheld .preview-chassis {
+  padding: 14px max(14px, var(--safe-right)) 24px max(14px, var(--safe-left));
+}
+
+.studio-actions {
+  display: flex;
+  gap: 6px;
+  padding: 4px max(8px, var(--safe-right)) 4px max(8px, var(--safe-left));
+  flex-shrink: 0;
+}
+
+.studio-actions button {
+  flex: 1;
+  min-width: 0;
+  min-height: 44px;
+  border-radius: 12px;
+  background: var(--bg-card);
+  border: 1px solid var(--border);
+  color: var(--text-main);
+  font-size: 13px;
+  font-weight: 700;
+  overflow-wrap: anywhere;
+}
+
+.studio-actions button[aria-pressed="true"] {
+  border-color: var(--accent-indigo);
+  color: var(--accent-cyan);
+}
+
+.alert-count {
+  color: var(--accent-rose);
+}
+
+.low-keyboard .handheld .editor-chassis {
+  padding-top: var(--safe-top);
+}
+
 </style>

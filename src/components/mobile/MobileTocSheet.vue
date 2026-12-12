@@ -1,6 +1,7 @@
 <!-- Copyright (C) 2026 Kettle Ignition Power Studio (K. I. P. Studio) -->
 <!-- SPDX-License-Identifier: GPL-3.0-only -->
 <script setup lang="ts">
+import { computed, ref, watch } from "vue";
 import MobileDrawerSheet from "./MobileDrawerSheet.vue";
 import type { EnterpriseStoryItem } from "../../types";
 import { useI18n } from "../../i18n";
@@ -30,6 +31,15 @@ const emit = defineEmits<{
 
 const { t, formatNumber } = useI18n();
 
+const search = ref("");
+const query = computed(() => search.value.trim().toLowerCase());
+const chapters = computed(() => stories
+  .map((item, idx) => ({ item, idx }))
+  .filter(({ item }) => !query.value || item.title.toLowerCase().includes(query.value)
+    || item.category.toLowerCase().includes(query.value)));
+
+watch(() => isOpen, () => { search.value = ""; });
+
 function moveUp(index: number) {
   if (index <= 0) return;
   emit("swap", stories[index].id, stories[index - 1].id);
@@ -48,7 +58,17 @@ function moveDown(index: number) {
     @close="emit('close')"
   >
     <div class="mobile-toc-container">
-      <div class="mobile-toc-progress-card">
+      <input
+        v-if="stories.length"
+        v-model="search"
+        type="search"
+        class="chapter-search"
+        :placeholder="t('mobile.searchScenes')"
+        :aria-label="t('mobile.searchScenes')"
+        enterkeyhint="search"
+        @keydown.enter.prevent="($event.target as HTMLInputElement).blur()"
+      />
+      <div v-if="!query" class="mobile-toc-progress-card">
         <div class="meter-info">
           <span>{{ t("mobile.bookProgress") }}</span>
           <span>{{ goalPercent }}%</span>
@@ -61,25 +81,27 @@ function moveDown(index: number) {
         </div>
       </div>
 
-      <button class="mobile-btn-create-draft" @click="emit('newDraft')">
+      <button v-if="!query" class="mobile-btn-create-draft" @click="emit('newDraft')">
         {{ t("mobile.createSceneBtn") }}
       </button>
 
+      <p v-if="!chapters.length">{{ query ? t("palette.empty") : t("toc.empty") }}</p>
       <div class="mobile-chapters-list">
         <div
-          v-for="(item, idx) in stories"
+          v-for="{ item, idx } in chapters"
           :key="item.id"
           :class="['mobile-chapter-card', { active: item.id === activeId }]"
-          @click="emit('selectStory', item)"
         >
-          <span class="mobile-idx">{{ String(idx + 1).padStart(2, "0") }}</span>
-          <div class="mobile-chap-details">
-            <h4>{{ item.title || t("common.untitled") }}</h4>
-            <span>{{ item.category }} • r{{ item.revision }}</span>
-          </div>
-          <div class="reorder-controls-mobile" @click.stop>
-            <button class="btn-reorder-touch" :disabled="idx === 0" @click="moveUp(idx)">▲</button>
-            <button class="btn-reorder-touch" :disabled="idx === stories.length - 1" @click="moveDown(idx)">▼</button>
+          <button class="select-scene" :aria-current="item.id === activeId" @click="emit('selectStory', item)">
+            <span class="mobile-idx">{{ String(idx + 1).padStart(2, "0") }}</span>
+            <span class="mobile-chap-details">
+              <strong>{{ item.title || t("common.untitled") }}</strong>
+              <span>{{ item.category }} • r{{ item.revision }}</span>
+            </span>
+          </button>
+          <div v-if="!query" class="reorder-controls-mobile">
+            <button class="btn-reorder-touch" :aria-label="t('toc.moveUp')" :disabled="idx === 0" @click="moveUp(idx)">▲</button>
+            <button class="btn-reorder-touch" :aria-label="t('toc.moveDown')" :disabled="idx === stories.length - 1" @click="moveDown(idx)">▼</button>
           </div>
         </div>
       </div>
@@ -88,6 +110,38 @@ function moveDown(index: number) {
 </template>
 
 <style scoped>
+.chapter-search {
+  position: sticky;
+  top: 0;
+  min-width: 0;
+  width: 100%;
+  min-height: 46px;
+  background: var(--bg-input);
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  padding-inline: 12px;
+  color: var(--text-pure);
+  font-size: 16px;
+}
+
+.select-scene {
+  background: none;
+  border: none;
+  text-align: start;
+  flex: 1;
+  align-self: stretch;
+  min-width: 0;
+  min-height: 48px;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.keyboard-active .mobile-toc-progress-card,
+.keyboard-active .mobile-btn-create-draft {
+  display: none;
+}
+
 .mobile-toc-container {
   display: flex;
   flex-direction: column;
@@ -153,7 +207,7 @@ function moveDown(index: number) {
   background: var(--bg-card);
   border: 1px solid var(--border);
   border-radius: 12px;
-  padding: 10px 12px;
+  padding: 6px 8px;
   cursor: pointer;
 }
 
@@ -173,23 +227,22 @@ function moveDown(index: number) {
   min-width: 0;
 }
 
-.mobile-chap-details h4 {
+.mobile-chap-details strong {
+  display: block;
   font-size: 13px;
   font-weight: 700;
   color: var(--text-pure);
-  white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
+  overflow-wrap: anywhere;
 }
 
 .mobile-chap-details span {
-  font-size: 10px;
+  overflow-wrap: anywhere;
+  font-size: 12px;
   color: var(--text-muted);
 }
 
 .reorder-controls-mobile {
   display: flex;
-  flex-direction: column;
   gap: 4px;
 }
 
@@ -197,8 +250,8 @@ function moveDown(index: number) {
   background: var(--bg-input);
   border: 1px solid var(--border);
   color: var(--text-muted);
-  width: 34px;
-  height: 26px;
+  width: 44px;
+  height: 44px;
   border-radius: 6px;
   font-size: 10px;
   cursor: pointer;

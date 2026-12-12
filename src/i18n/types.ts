@@ -565,6 +565,15 @@ export interface TranslationDictionary {
     };
   };
   mobile: {
+    scene: string;
+    exitFocus: string;
+    hideKeyboard: string;
+    dash: string;
+    quotes: string;
+    ellipsis: string;
+    searchScenes: string;
+    textSize: string;
+    done: string;
     toolsTitle: string;
     chaptersTitle: string;
     bookProgress: string;

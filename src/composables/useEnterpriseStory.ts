@@ -43,17 +43,12 @@ export function useEnterpriseStory() {
 
   const currentWords = computed(() => calculateWords(currentContent.value));
 
-  const totalSystemWords = computed(() => {
-    let count = 0;
-    for (const s of stories.value) {
-      if (s.id === activeId.value) {
-        count += currentWords.value;
-      } else {
-        count += calculateWords(s.content);
-      }
-    }
-    return count;
+  const otherWords = computed(() => {
+    const selected = activeId.value;
+    return stories.value.reduce((sum, story) =>
+      story.id === selected ? sum : sum + calculateWords(story.content), 0);
   });
+  const totalSystemWords = computed(() => otherWords.value + currentWords.value);
 
   function registerExternalStory(story: EnterpriseStoryItem): void {
     if (story.projectId !== editor.project.value) return;

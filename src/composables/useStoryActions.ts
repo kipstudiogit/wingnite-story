@@ -4,17 +4,17 @@
 import { invoke } from "@tauri-apps/api/core";
 import type { EnterpriseStoryItem, ProjectItem } from "../types";
 import { useHaptics } from "./useHaptics";
-import { useDevice } from "./useDevice";
+import type { useDevice } from "./useDevice";
 import { useI18n } from "../i18n";
 
 export function useStoryActions(
   activeProjectIdGetter: () => string,
   projectNameGetter: () => string,
   exportProjectWstory: (id: string) => Promise<string>,
-  importProjectWstory: (raw: string) => Promise<ProjectItem>
+  importProjectWstory: (raw: string) => Promise<ProjectItem>,
+  shareOrExportFile: ReturnType<typeof useDevice>["shareOrExportFile"]
 ) {
   const { vibrateSuccess, vibrateWarning, vibrateLight } = useHaptics();
-  const { shareOrExportFile } = useDevice();
   const { locale } = useI18n();
 
   function buildSafeSlug(): string {

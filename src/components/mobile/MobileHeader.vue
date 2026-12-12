@@ -9,6 +9,7 @@ const {
   currentRevision,
   isSyncing,
   compact = false,
+  focused,
   dirty,
   saveError,
 } = defineProps<{
@@ -17,12 +18,14 @@ const {
   currentRevision: number;
   isSyncing: boolean;
   compact?: boolean;
+  focused: boolean;
   dirty: boolean;
   saveError: boolean;
 }>();
 
 const emit = defineEmits<{
   (e: "openToc"): void;
+  (e: "exitFocus"): void;
   (e: "save"): void;
 }>();
 
@@ -31,7 +34,10 @@ const { t } = useI18n();
 
 <template>
   <header :class="['mobile-master-header', { compact }]">
-    <button class="mobile-action-icon-btn" :title="t('nav.toc')" @click="emit('openToc')">
+    <button v-if="focused" class="mobile-action-icon-btn" :aria-label="t('mobile.exitFocus')" @click="emit('exitFocus')">
+      <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M5 12h14M5 12l7-7M5 12l7 7"/></svg>
+    </button>
+    <button v-else class="mobile-action-icon-btn" :aria-label="t('nav.toc')" @click="emit('openToc')">
       <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
         <line x1="3" y1="6" x2="21" y2="6"/>
         <line x1="3" y1="12" x2="15" y2="12"/>
@@ -52,6 +58,7 @@ const { t } = useI18n();
       :class="{ saving: isSyncing }"
       :aria-label="t('common.save')"
       :disabled="isSyncing"
+      @mousedown.prevent
       @click="emit('save')"
     >
       <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round">
@@ -86,8 +93,8 @@ const { t } = useI18n();
   background: var(--bg-card);
   border: 1px solid var(--border);
   color: var(--text-pure);
-  width: 42px;
-  height: 42px;
+  width: 44px;
+  height: 44px;
   border-radius: 12px;
   display: flex;
   align-items: center;
@@ -98,8 +105,8 @@ const { t } = useI18n();
 
 .mobile-master-header.compact .mobile-action-icon-btn,
 .mobile-master-header.compact .mobile-save-pill {
-  width: 36px;
-  height: 36px;
+  width: 44px;
+  height: 44px;
   border-radius: 10px;
 }
 
@@ -119,7 +126,7 @@ const { t } = useI18n();
 }
 
 .mobile-words-badge {
-  font-size: 10px;
+  font-size: 11px;
   font-family: var(--font-mono);
   color: var(--accent-cyan);
 }
@@ -132,8 +139,8 @@ const { t } = useI18n();
   background: var(--accent-indigo);
   border: none;
   color: #fff;
-  width: 42px;
-  height: 42px;
+  width: 44px;
+  height: 44px;
   border-radius: 12px;
   display: flex;
   align-items: center;

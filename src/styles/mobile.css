@@ -1,0 +1,161 @@
+/* Copyright (C) 2026 Kettle Ignition Power Studio (K. I. P. Studio) */
+/* SPDX-License-Identifier: GPL-3.0-only */
+
+.studio-app-shell.mobile-platform :is(input:not([type="checkbox"], [type="range"]), select, textarea:not(.enterprise-textarea)) {
+  min-height: 44px;
+  min-width: 0;
+  max-width: 100%;
+  font-size: 16px;
+  user-select: text;
+  -webkit-user-select: text;
+}
+
+.mobile-platform .enterprise-textarea {
+  -webkit-user-select: text;
+}
+
+.mobile-platform :is(button, select, input, textarea):focus-visible {
+  outline: 2px solid var(--accent-cyan);
+  outline-offset: -2px;
+}
+
+.mobile-platform .workbench-main-stage > section {
+  min-width: 0;
+}
+
+.studio-app-shell.mobile-platform :is(.modal-backdrop, .confirm-backdrop, .creator-drawer-backdrop, .dossier-modal-backdrop) {
+  padding: max(6px, var(--safe-top)) max(8px, var(--safe-right)) max(6px, var(--safe-bottom)) max(8px, var(--safe-left));
+  overflow: auto;
+  overscroll-behavior: contain;
+}
+
+.studio-app-shell.mobile-platform :is(.modal-window, .modal-card, .confirm-window, .creator-drawer-surface, .dossier-modal-window) {
+  width: 100%;
+  max-height: 100%;
+  padding: 14px;
+  gap: 12px;
+  overflow-y: auto;
+  overflow-wrap: anywhere;
+  overscroll-behavior: contain;
+  scroll-padding-block: 12px;
+}
+
+.mobile-platform :is(.modal-window, .modal-card, .confirm-window, .creator-drawer-surface, .dossier-modal-window) > * {
+  flex-shrink: 0;
+  min-width: 0;
+}
+
+.studio-app-shell.mobile-platform .modal-scroll-area {
+  flex: none;
+  max-height: none;
+  overflow: visible;
+}
+
+.mobile-platform :is(.modal-actions, .modal-row, .modal-btn-row, .modal-head, .dossier-nav-pills, .confirm-actions) {
+  flex-wrap: wrap;
+}
+
+.studio-app-shell.mobile-platform .modal-row > * {
+  flex: 1 1 180px;
+}
+
+.mobile-platform :is(.modal-backdrop, .confirm-backdrop, .dossier-modal-backdrop, .creator-drawer-backdrop,
+  .editor-viewport-well, .settings-workspace, .reader-floating-hud, .stage-reader, .cmd-overlay, .stage-board,
+  .quantum-codex-stage, .enterprise-timeline-stage, .cosmos-telemetry-hud) button {
+  min-height: 44px;
+  min-width: 44px;
+}
+
+.mobile-platform :is(.card-act-tag, .card-heading, .card-snippet, .settings-card, .db-badge, .item-snippet, .export-toast-banner) {
+  overflow-wrap: anywhere;
+}
+
+.mobile-platform :is(.select-act-shift, .hud-filter-pills, .hud-search-capsule, .hud-buttons-cluster, .filter-controls-group, .setting-item) {
+  min-width: 0;
+  max-width: 100%;
+}
+
+.mobile-platform :is(.hud-filter-pills, .hud-buttons-cluster) {
+  overflow-x: auto;
+  touch-action: pan-x;
+}
+
+.mobile-platform :is(.btn-filter-pill, .btn-hud-control) {
+  flex-shrink: 0;
+}
+
+.mobile-platform .stage-board .act-cards-scroller {
+  padding: 8px;
+}
+
+.mobile-platform .stage-board .prismatic-card {
+  padding: 10px;
+  flex-shrink: 0;
+}
+
+.mobile-platform .stage-board .select-act-shift {
+  width: 100%;
+}
+
+.mobile-platform .markdown-rendered :is(img, video, .md-wikilink) {
+  max-width: 100%;
+}
+
+.mobile-platform .markdown-rendered :is(table, pre) {
+  display: block;
+  max-width: 100%;
+  overflow-x: auto;
+}
+
+.mobile-platform .notifications-layer {
+  max-height: 30%;
+  overflow-y: auto;
+}
+
+.mobile-platform.keyboard-active :is(.update-ribbon-card, .twist-banner) {
+  display: none;
+}
+
+.mobile-platform .export-toast-banner {
+  max-height: 40%;
+  overflow-y: auto;
+}
+
+.mobile-platform .toast-close {
+  flex-shrink: 0;
+  width: 44px;
+  height: 44px;
+}
+
+.mobile-platform:not(.keyboard-active) .handheld.focused {
+  padding-bottom: var(--safe-bottom);
+}
+
+@media (max-height: 500px) {
+  .mobile-platform .mobile-master-header {
+    padding-block: max(2px, var(--safe-top)) 2px;
+  }
+
+  .mobile-platform .mobile-bottom-dock {
+    padding-block: 2px max(2px, var(--safe-bottom));
+  }
+
+  .mobile-platform .mobile-dock-item {
+    height: 44px;
+    flex-direction: row;
+    gap: 6px;
+  }
+
+  .mobile-platform .studio-actions {
+    padding-block: 2px;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .mobile-platform *,
+  .mobile-platform *::before,
+  .mobile-platform *::after {
+    transition-duration: 0s !important;
+    animation-duration: 0s !important;
+  }
+}
