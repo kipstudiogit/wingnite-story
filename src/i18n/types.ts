@@ -566,6 +566,7 @@ export interface TranslationDictionary {
   };
   mobile: {
     scene: string;
+    sceneTitle: string;
     exitFocus: string;
     hideKeyboard: string;
     dash: string;

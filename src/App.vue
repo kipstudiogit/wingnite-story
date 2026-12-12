@@ -450,7 +450,7 @@ onUnmounted(() => {
 
 <template>
   <div :style="viewportStyle" :class="['studio-app-shell', `theme-${currentTheme}`, { 'mobile-platform': isMobile, 'keyboard-active': isKeyboardOpen, 'low-keyboard': lowKeyboard }]">
-    <div class="cyber-grid-overlay"></div>
+    <div v-if="!isMobile" class="cyber-grid-overlay"></div>
 
     <input ref="wstoryFileInputRef" type="file" accept=".wstory,.json" style="display: none" @change="handleWstoryFileChange" />
     <input ref="txtFileInputRef" type="file" accept=".txt,.md" style="display: none" @change="handleTxtFileChange" />
@@ -511,7 +511,10 @@ onUnmounted(() => {
     <MobileHeader
       v-if="isMobile"
       v-show="!lowKeyboard"
+      :tab="currentTab"
+      :project-title="currentProjectTitle()"
       :focused="writingFocus"
+      @search="paletteOpen = true"
       @exit-focus="writingFocus = false"
       :current-title="currentTitle"
       :current-words="currentWords"
@@ -650,7 +653,6 @@ onUnmounted(() => {
       :sprint-active="sprintActive"
       :sprint-formatted-time="sprintFormattedTime"
       @open-menu="mobileMenuOpen = true"
-      @open-search="paletteOpen = true"
       @toggle-sprint="toggleSprint"
     />
 

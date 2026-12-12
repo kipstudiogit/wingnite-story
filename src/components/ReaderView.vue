@@ -272,6 +272,10 @@ function handleReaderClick(e: MouseEvent) {
 .book-tome-chassis {
   width: 100%;
   overflow-wrap: anywhere;
+  --bg-card: var(--book-bg);
+  --bg-input: var(--book-bg);
+  --border: var(--book-border);
+  --text-dim: var(--book-text);
   --text-main: var(--book-text);
   --text-pure: var(--book-text);
   --accent-cyan: var(--book-gold);

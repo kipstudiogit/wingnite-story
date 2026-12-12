@@ -1,9 +1,12 @@
 <!-- Copyright (C) 2026 Kettle Ignition Power Studio (K. I. P. Studio) -->
 <!-- SPDX-License-Identifier: GPL-3.0-only -->
 <script setup lang="ts">
+import type { AppTab } from "../../types";
 import { useI18n } from "../../i18n";
 
 const {
+  tab,
+  projectTitle,
   currentTitle,
   currentWords,
   currentRevision,
@@ -13,6 +16,8 @@ const {
   dirty,
   saveError,
 } = defineProps<{
+  tab: AppTab;
+  projectTitle: string;
   currentTitle: string;
   currentWords: number;
   currentRevision: number;
@@ -25,6 +30,7 @@ const {
 
 const emit = defineEmits<{
   (e: "openToc"): void;
+  (e: "search"): void;
   (e: "exitFocus"): void;
   (e: "save"): void;
 }>();
@@ -46,14 +52,28 @@ const { t } = useI18n();
     </button>
 
     <div class="mobile-header-meta">
-      <h2 class="mobile-title-text">{{ currentTitle || t("common.untitled") }}</h2>
+      <h2 class="mobile-title-text">
+        {{ tab === "studio" || tab === "reader" ? currentTitle || t("common.untitled") : t(`nav.${tab}`) }}
+      </h2>
       <span v-if="dirty || isSyncing || saveError" class="mobile-words-badge" role="status" :class="{ failed: saveError }">
         {{ saveError ? t("common.saveError") : isSyncing ? t("common.saving") : t("common.unsaved") }}
       </span>
-      <span v-else-if="!compact" class="mobile-words-badge">{{ currentWords }} {{ t("board.wordsShort") }} • r{{ currentRevision }}</span>
+      <span v-else-if="tab === 'studio'" class="mobile-words-badge">{{ currentWords }} {{ t("board.wordsShort") }} • r{{ currentRevision }}</span>
+      <span v-else class="mobile-words-badge">{{ projectTitle }}</span>
     </div>
 
     <button
+      v-if="compact || (tab !== 'studio' && !dirty && !saveError)"
+      class="mobile-search-btn"
+      :aria-label="t('common.search')"
+      @click="emit('search')"
+    >
+      <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round">
+        <circle cx="10" cy="10" r="7"/><path d="m15 15 6 6"/>
+      </svg>
+    </button>
+    <button
+      v-else
       class="mobile-save-pill"
       :class="{ saving: isSyncing }"
       :aria-label="t('common.save')"
@@ -89,6 +109,7 @@ const { t } = useI18n();
   padding-bottom: 4px;
 }
 
+.mobile-search-btn,
 .mobile-action-icon-btn {
   background: var(--bg-card);
   border: 1px solid var(--border);
@@ -101,13 +122,6 @@ const { t } = useI18n();
   justify-content: center;
   cursor: pointer;
   flex-shrink: 0;
-}
-
-.mobile-master-header.compact .mobile-action-icon-btn,
-.mobile-master-header.compact .mobile-save-pill {
-  width: 44px;
-  height: 44px;
-  border-radius: 10px;
 }
 
 .mobile-header-meta {
@@ -126,6 +140,11 @@ const { t } = useI18n();
 }
 
 .mobile-words-badge {
+  display: block;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  margin-top: 2px;
   font-size: 11px;
   font-family: var(--font-mono);
   color: var(--accent-cyan);

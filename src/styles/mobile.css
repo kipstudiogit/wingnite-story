@@ -14,9 +14,13 @@
   -webkit-user-select: text;
 }
 
-.mobile-platform :is(button, select, input, textarea):focus-visible {
+.mobile-platform :is(button, select, input, textarea:not(.enterprise-textarea)):focus-visible {
   outline: 2px solid var(--accent-cyan);
   outline-offset: -2px;
+}
+
+.mobile-platform .handheld .editor-viewport-well:focus-within {
+  border-color: var(--border-accent);
 }
 
 .mobile-platform .workbench-main-stage > section {
@@ -45,13 +49,19 @@
   min-width: 0;
 }
 
+.studio-app-shell.mobile-platform .creator-fields-form,
 .studio-app-shell.mobile-platform .modal-scroll-area {
   flex: none;
   max-height: none;
   overflow: visible;
 }
 
-.mobile-platform :is(.modal-actions, .modal-row, .modal-btn-row, .modal-head, .dossier-nav-pills, .confirm-actions) {
+.mobile-platform .field-row .field-item {
+  min-width: 0;
+  flex-basis: 136px;
+}
+
+.mobile-platform :is(.field-row, .modal-actions, .modal-row, .modal-btn-row, .modal-head, .dossier-nav-pills, .confirm-actions) {
   flex-wrap: wrap;
 }
 
@@ -82,6 +92,10 @@
 
 .mobile-platform :is(.btn-filter-pill, .btn-hud-control) {
   flex-shrink: 0;
+}
+
+.mobile-platform .stage-board .act-col-header {
+  padding: 8px 12px;
 }
 
 .mobile-platform .stage-board .act-cards-scroller {
@@ -140,7 +154,7 @@
     padding-block: 2px max(2px, var(--safe-bottom));
   }
 
-  .mobile-platform .mobile-dock-item {
+  .studio-app-shell.mobile-platform .mobile-dock-item {
     height: 44px;
     flex-direction: row;
     gap: 6px;

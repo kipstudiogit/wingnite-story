@@ -570,6 +570,7 @@ export const esLocale: TranslationDictionary = {
   },
   mobile: {
     scene: "Escena",
+    sceneTitle: "Título de la escena",
     exitFocus: "Salir del modo de enfoque",
     hideKeyboard: "Ocultar teclado",
     dash: "Raya",

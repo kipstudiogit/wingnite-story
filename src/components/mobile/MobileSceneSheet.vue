@@ -26,19 +26,21 @@ const { t } = useI18n();
 <template>
   <MobileDrawerSheet :is-open="true" :title="t('mobile.scene')" @close="emit('close')">
     <div class="scene-fields">
+      <label for="scene-title">{{ t("mobile.sceneTitle") }}</label>
       <input
+        id="scene-title"
         v-model="title"
         :readonly="locked"
-        :aria-label="t('studio.titlePlaceholder')"
         :placeholder="t('studio.titlePlaceholder')"
         enterkeyhint="next"
         @keydown.enter.prevent="!$event.isComposing && section?.focus()"
       />
+      <label for="scene-section">{{ t("studio.categoryPlaceholder") }}</label>
       <input
+        id="scene-section"
         ref="section"
         v-model="category"
         :readonly="locked"
-        :aria-label="t('studio.categoryPlaceholder')"
         :placeholder="t('studio.categoryPlaceholder')"
         enterkeyhint="done"
         @keydown.enter.prevent="!$event.isComposing && emit('close')"
@@ -63,6 +65,13 @@ const { t } = useI18n();
   display: grid;
   grid-template-columns: minmax(0, 1fr);
   gap: 10px;
+}
+
+label {
+  color: var(--text-muted);
+  font-size: 13px;
+  font-weight: 600;
+  margin-bottom: -4px;
 }
 
 input, button {

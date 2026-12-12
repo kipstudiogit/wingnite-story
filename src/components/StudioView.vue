@@ -2,13 +2,13 @@
 <!-- SPDX-License-Identifier: GPL-3.0-only -->
 <script setup lang="ts">
 import { ref, computed, watch, onUnmounted } from "vue";
-import { invoke } from "@tauri-apps/api/core";
+import { useStudioMetrics } from "../composables/useStudioMetrics";
+import { useEditorPosition } from "../composables/useEditorPosition";
 import type {
   EnterpriseStoryItem,
   SnapshotItem,
   StudioDrawerType,
   StudioViewMode,
-  TextMetricsResult,
 } from "../types";
 import { renderMarkdown, toggleMarkdownTask } from "../utils/markdown";
 import { useNarrativeLsp } from "../composables/useNarrativeLsp";
@@ -146,23 +146,11 @@ watch([() => projectId, () => storyId], ([project, story], [oldProject, oldStory
 
 const isVaultLocked = computed(() => Boolean(vaultStatus.value?.isLocked));
 
-const metrics = ref<TextMetricsResult>({
-  wordCount: 0,
-  charCount: 0,
-  paragraphCount: 1,
-  readingTimeMinutes: 0,
-  dialogueRatio: 0,
-  sentenceCadence: 0,
-  vocabularyRichness: 0,
-  fleschReadingEase: 0,
-  sentimentToneKey: "neutral",
-  repetitionWarnings: [],
-  clicheWarnings: [],
-  pacingTimeline: [0, 0, 0, 0, 0, 0, 0, 0],
-});
+useEditorPosition(textareaRef, () => projectId, () => storyId, () => mode.value !== "preview");
+
+const metrics = useStudioMetrics(content, () => !mobile || activeDrawer.value === "analytics");
 
 let parseDebounce: number | null = null;
-let metricsDebounce: number | null = null;
 let hoverTimer: number | null = null;
 
 function toggleDrawer(drawer: Exclude<StudioDrawerType, null>) {
@@ -174,17 +162,10 @@ function toggleDrawer(drawer: Exclude<StudioDrawerType, null>) {
   }
 }
 
-async function computeMetrics(text: string) {
-  try {
-    metrics.value = await invoke<TextMetricsResult>("analyze_text_metrics", {
-      text,
-      locale: locale.value,
-    });
-  } catch {
-    metrics.value.wordCount = text.trim() ? text.trim().split(/\s+/).length : 0;
-    metrics.value.charCount = text.length;
-  }
-}
+watch([() => mobile, () => storyId, () => projectId], ([handheld, id], previous) => {
+  if (!handheld) void initRopeSession(content.value, id || "__draft__");
+  else if (previous?.[0] === false) void closeRopeSession();
+}, { immediate: true });
 
 watch(
   () => [storyId, projectId],
@@ -192,7 +173,6 @@ watch(
     dismissHover();
     closeSuggestions();
     await Promise.all([
-      initRopeSession(content.value, nextStoryId || "__draft__"),
       loadVaultStatus(),
       loadSnapshots(nextStoryId || ""),
     ]);
@@ -212,13 +192,7 @@ watch([showPreview, content], ([visible, text], previous) => {
 watch(
   [content, locale],
   ([newText]) => {
-    syncTextDelta(newText);
-
-    if (metricsDebounce) clearTimeout(metricsDebounce);
-    metricsDebounce = window.setTimeout(() => {
-      computeMetrics(newText);
-    }, 180);
-
+    if (!mobile) void syncTextDelta(newText);
     if (settings.value.loreAuditOnInput) {
       triggerLoreAuditDebounced(newText);
     }
@@ -389,9 +363,8 @@ function handlePreviewClick(e: MouseEvent) {
 
 onUnmounted(() => {
   if (parseDebounce) clearTimeout(parseDebounce);
-  if (metricsDebounce) clearTimeout(metricsDebounce);
   if (hoverTimer) clearTimeout(hoverTimer);
-  closeRopeSession();
+  if (!mobile) void closeRopeSession();
 });
 </script>
 

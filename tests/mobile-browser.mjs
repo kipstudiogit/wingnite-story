@@ -31,8 +31,10 @@ async function fixture(locale) {
       content: "Море было тихим. На горизонте показался корабль.\n\n".repeat(64),
       revision: 1, sortOrder: index,
     }));
+    window.nativeCalls = [];
     window.__TAURI_INTERNALS__ = {
       async invoke(command, args) {
+        window.nativeCalls.push(command);
         if (command === "fetch_projects") return [project];
         if (command === "fetch_stories") return stories;
         if (command === "mutate_story") {
@@ -73,7 +75,7 @@ async function layouts(page) {
     assert.equal(result.preview, false);
     assert.deepEqual(result.overflowing, []);
     assert.ok(result.height >= h * 0.49);
-    if (w === 320 || w === 932) await page.screenshot({ path: images + "/studio-" + w + ".png" });
+    if ((w === 320 || w === 932) && await page.evaluate(() => document.documentElement.lang === "ru")) await page.screenshot({ path: images + "/studio-" + w + ".png" });
   }
 }
 
@@ -84,6 +86,15 @@ async function interactions(page) {
   const action = index => page.locator(".studio-actions button").nth(index).tap();
   const dock = index => page.locator(".mobile-dock-item").nth(index).tap();
   await shot("studio");
+  await area.evaluate(el => {
+    el.setSelectionRange(480, 480);
+    el.scrollTop = 800;
+  });
+  await dock(2);
+  await page.locator(".stage-board").waitFor();
+  await dock(0);
+  assert.ok(await area.evaluate(el => el.scrollTop > 600 && el.selectionStart === 480));
+  await area.evaluate(el => { el.scrollTop = 0; });
   await action(0);
   const title = page.locator(".scene-fields input").first();
   await title.tap();
@@ -105,6 +116,11 @@ async function interactions(page) {
   assert.ok(await area.evaluate(el => el === document.activeElement));
   assert.equal(await page.locator(".mobile-bottom-dock").count(), 0);
   await shot("keyboard");
+  assert.ok(await page.evaluate(() => window.nativeCalls.every(c => !c.startsWith("rope_") && c !== "analyze_text_metrics")));
+  const track = page.locator(".accessory-scroll-track");
+  await track.evaluate(el => { el.scrollLeft = el.scrollWidth; });
+  assert.ok(await track.evaluate(el => el.scrollLeft > 0));
+  await track.evaluate(el => { el.scrollLeft = 0; });
   await resize(page, 932, 192);
   await page.locator(".low-keyboard").waitFor();
   assert.ok(await area.evaluate(el => el.clientHeight >= 92));
@@ -125,6 +141,7 @@ async function interactions(page) {
   await page.locator(".select-scene").tap();
   await page.waitForFunction(() => document.querySelector(".mobile-title-text").innerText === "Северный ветер");
   await dock(1);
+  await shot("reader");
   await page.locator(".silk-bookmark-ribbon").tap();
   await page.locator(".stage-reader").evaluate(el => { el.scrollTop = 900; });
   await page.waitForFunction(() => document.querySelector(".stage-reader").scrollTop > 500);
@@ -142,6 +159,30 @@ async function interactions(page) {
   await shot("menu");
   await page.locator(".sheet-close-btn").tap();
   assert.equal(await area.evaluate(el => getComputedStyle(el).fontSize), "19px");
+  await resize(page, 320, 568);
+  await dock(3);
+  await page.locator(".btn-primary-creator").tap();
+  const creator = page.locator(".creator-drawer-surface");
+  await creator.locator("input").first().tap();
+  await resize(page, 320, 276);
+  await page.locator(".keyboard-active").waitFor();
+  await shot("codex");
+  assert.ok(await creator.evaluate(el => el.scrollWidth <= el.clientWidth + 1));
+  await creator.locator(".btn-submit-entity").scrollIntoViewIfNeeded();
+  assert.ok(await creator.evaluate(el => el.scrollTop > 0));
+  await creator.locator(".btn-drawer-close").tap();
+  await resize(page, 320, 568);
+  await dock(5);
+  await page.locator(".menu-chip-btn").filter({ hasText: "Таймлайн" }).tap();
+  await page.locator(".btn-create-milestone").first().tap();
+  await page.locator(".modal-window .modal-input").first().tap();
+  await resize(page, 320, 276);
+  await page.locator(".keyboard-active").waitFor();
+  await shot("timeline");
+  assert.ok(await page.locator(".modal-window").evaluate(el => el.scrollWidth <= el.clientWidth + 1));
+  await page.locator(".btn-modal-cancel").tap();
+  await resize(page, 320, 568);
+  await dock(0);
   await page.reload();
   await area.waitFor();
   assert.equal(await area.evaluate(el => getComputedStyle(el).fontSize), "19px");

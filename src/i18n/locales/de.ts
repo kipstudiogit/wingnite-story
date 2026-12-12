@@ -570,6 +570,7 @@ export const deLocale: TranslationDictionary = {
   },
   mobile: {
     scene: "Szene",
+    sceneTitle: "Szenentitel",
     exitFocus: "Fokusmodus beenden",
     hideKeyboard: "Tastatur ausblenden",
     dash: "Geviertstrich",

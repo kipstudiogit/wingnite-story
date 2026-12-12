@@ -570,6 +570,7 @@ export const ruLocale: TranslationDictionary = {
   },
   mobile: {
     scene: "Сцена",
+    sceneTitle: "Название сцены",
     exitFocus: "Выйти из режима фокуса",
     hideKeyboard: "Скрыть клавиатуру",
     dash: "Длинное тире",

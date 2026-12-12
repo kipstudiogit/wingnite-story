@@ -14,7 +14,6 @@ const { sprintActive, sprintFormattedTime } = defineProps<{
 
 const emit = defineEmits<{
   (e: "openMenu"): void;
-  (e: "openSearch"): void;
   (e: "toggleSprint"): void;
 }>();
 
@@ -29,6 +28,7 @@ const sprintDisplayLabel = computed(() =>
   <nav class="mobile-bottom-dock">
     <button
       :class="['mobile-dock-item', { active: currentTab === 'studio' }]"
+      :aria-current="currentTab === 'studio' ? 'page' : undefined"
       @click="currentTab = 'studio'"
     >
       <svg class="dock-icon" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
@@ -42,6 +42,7 @@ const sprintDisplayLabel = computed(() =>
 
     <button
       :class="['mobile-dock-item', { active: currentTab === 'reader' }]"
+      :aria-current="currentTab === 'reader' ? 'page' : undefined"
       @click="currentTab = 'reader'"
     >
       <svg class="dock-icon" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
@@ -53,6 +54,7 @@ const sprintDisplayLabel = computed(() =>
 
     <button
       :class="['mobile-dock-item', { active: currentTab === 'board' }]"
+      :aria-current="currentTab === 'board' ? 'page' : undefined"
       @click="currentTab = 'board'"
     >
       <svg class="dock-icon" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
@@ -65,6 +67,7 @@ const sprintDisplayLabel = computed(() =>
 
     <button
       :class="['mobile-dock-item', { active: currentTab === 'codex' }]"
+      :aria-current="currentTab === 'codex' ? 'page' : undefined"
       @click="currentTab = 'codex'"
     >
       <svg class="dock-icon" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
@@ -75,6 +78,7 @@ const sprintDisplayLabel = computed(() =>
 
     <button
       :class="['mobile-dock-item', 'sprint-action-btn', { active: sprintActive }]"
+      :aria-pressed="sprintActive"
       @click="emit('toggleSprint')"
     >
       <svg class="dock-icon icon-lightning" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round">
@@ -135,7 +139,7 @@ const sprintDisplayLabel = computed(() =>
 }
 
 .mobile-dock-item.active {
-  color: var(--accent-indigo);
+  color: var(--accent-cyan);
   background: var(--bg-card);
 }
 
@@ -153,7 +157,7 @@ const sprintDisplayLabel = computed(() =>
 }
 
 .dock-label {
-  font-size: 10px;
+  font-size: 11px;
   font-weight: 700;
   letter-spacing: -0.01em;
   max-width: 100%;
@@ -164,7 +168,7 @@ const sprintDisplayLabel = computed(() =>
 
 @media (max-width: 360px) {
   .dock-label {
-    font-size: 9px;
+    font-size: 10px;
   }
 
   .mobile-dock-item {

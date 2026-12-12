@@ -570,6 +570,7 @@ export const enLocale: TranslationDictionary = {
   },
   mobile: {
     scene: "Scene",
+    sceneTitle: "Scene title",
     exitFocus: "Leave focus mode",
     hideKeyboard: "Hide keyboard",
     dash: "Em dash",
