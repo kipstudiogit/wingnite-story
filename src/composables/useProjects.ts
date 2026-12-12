@@ -5,11 +5,12 @@ import { ref, computed } from "vue";
 import { invoke } from "@tauri-apps/api/core";
 import { DEFAULT_PROJECT_ID } from "../constants/app";
 import type { ProjectItem, SaveProjectPayload } from "../types";
+import { readPosition } from "./useDraftRecovery";
 import { useHaptics } from "./useHaptics";
 import { useI18n } from "../i18n";
 
 const projects = ref<ProjectItem[]>([]);
-const activeProjectId = ref<string>(DEFAULT_PROJECT_ID);
+const activeProjectId = ref<string>(readPosition()?.projectId || DEFAULT_PROJECT_ID);
 const isProjectSyncing = ref(false);
 const projectError = ref<string | null>(null);
 

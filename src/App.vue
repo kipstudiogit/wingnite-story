@@ -236,7 +236,7 @@ async function initApplicationData() {
 }
 
 async function handleSave() {
-  if (!changing.value && await saveNow()) {
+  if (editor.project.value && !changing.value && await saveNow()) {
     showToast(t("notifications.sceneSaved"), "success", 2400);
   }
 }
@@ -382,7 +382,7 @@ function insertTwistToActiveScene() {
 
 function handleMobileInsert(prefix: string, suffix: string, placeholder = "") {
   const textarea = document.querySelector(".enterprise-textarea") as HTMLTextAreaElement | null;
-  if (!textarea) return;
+  if (!textarea || textarea.readOnly || changing.value) return;
   const start = textarea.selectionStart;
   const end = textarea.selectionEnd;
   const selected = currentContent.value.substring(start, end) || placeholder;

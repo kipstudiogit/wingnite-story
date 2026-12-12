@@ -19,6 +19,7 @@ export const enLocale: TranslationDictionary = {
     saveBefore: "Save your changes before continuing?",
     saveCopy: "Save a copy",
     conflictCopy: "This scene has changed. Save your edits as a separate scene?",
+    recoveryFailed: "Local recovery unavailable. Save the scene manually.",
     draftRecovered: "Draft recovered",
     loadError: "Could not open book",
     cancel: "Cancel",

@@ -19,6 +19,7 @@ export const deLocale: TranslationDictionary = {
     saveBefore: "Änderungen vor dem Fortfahren speichern?",
     saveCopy: "Kopie speichern",
     conflictCopy: "Die Szene hat sich geändert. Änderungen als eigene Szene speichern?",
+    recoveryFailed: "Lokale Sicherung nicht verfügbar. Bitte Szene manuell speichern.",
     draftRecovered: "Entwurf wiederhergestellt",
     loadError: "Buch konnte nicht geöffnet werden",
     cancel: "Abbrechen",

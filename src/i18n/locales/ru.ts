@@ -19,6 +19,7 @@ export const ruLocale: TranslationDictionary = {
     saveBefore: "Сохранить изменения перед продолжением?",
     saveCopy: "Сохранить копию",
     conflictCopy: "У сцены уже есть другая версия. Сохранить ваши правки отдельной сценой?",
+    recoveryFailed: "Локальная копия недоступна. Сохраните сцену вручную.",
     draftRecovered: "Черновик восстановлен",
     loadError: "Не удалось открыть книгу",
     cancel: "Отмена",

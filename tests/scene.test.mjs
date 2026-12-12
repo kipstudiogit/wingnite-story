@@ -190,3 +190,51 @@ test("WikiLink insertion finishes before the relation is written", async (t) => 
   pending[0].resolve({});
   assert.equal(await inserted.createdStory, null);
 });
+
+test("returning to the app reopens the saved book and scene", async (t) => {
+  const { editor, book, guard, pending } = setup(t);
+  book.selectEnterpriseStory(other);
+  editor.currentContent.value = "Сад цветёт";
+  const background = guard.suspend();
+  accept(pending[0]);
+  await background;
+  await nextTick();
+  const { readPosition } = await import("../src/composables/useDraftRecovery.ts");
+  assert.deepEqual(readPosition(), { projectId: "book", id: "b" });
+  assert.equal(editor.openBook("book", book.stories.value), false);
+  assert.equal(editor.activeId.value, "b");
+  assert.equal(editor.currentContent.value, "Сад цветёт");
+});
+
+test("recovery preserves newer SQLite content as well as the older draft", (t) => {
+  const { editor } = setup(t, 0);
+  editor.currentContent.value = "Локальный текст";
+  editor.checkpoint();
+  const newer = { ...scene, revision: 3, content: "Другая версия" };
+  assert.equal(editor.openBook("book", [newer]), true);
+  assert.equal(editor.activeId.value, "");
+  assert.equal(editor.currentContent.value, "Локальный текст");
+  assert.equal(editor.isDirty.value, true);
+});
+
+test("explicit save creates an empty scene only once", async (t) => {
+  const { editor, guard, pending } = setup(t);
+  editor.openDraft();
+  const saving = guard.saveNow();
+  accept(pending[0]);
+  assert.equal(await saving, true);
+  assert.equal(await guard.saveNow(), true);
+  assert.equal(pending.length, 1);
+  assert.equal(editor.activeId.value, "new");
+});
+
+test("recovery quota failure is visible and does not block SQLite", async (t) => {
+  const { editor, guard, pending } = setup(t);
+  t.mock.method(localStorage, "setItem", () => { throw new Error("Quota"); });
+  editor.currentContent.value = "Запись";
+  const saving = guard.saveNow();
+  assert.equal(editor.recoveryFailed.value, true);
+  accept(pending[0]);
+  assert.equal(await saving, true);
+  assert.equal(editor.isDirty.value, false);
+});

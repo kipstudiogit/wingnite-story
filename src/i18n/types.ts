@@ -22,6 +22,7 @@ export interface TranslationDictionary {
     saveCopy: string;
     conflictCopy: string;
     draftRecovered: string;
+    recoveryFailed: string;
     loadError: string;
     cancel: string;
     confirm: string;

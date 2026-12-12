@@ -5,7 +5,7 @@ import { computed, ref } from "vue";
 import { invoke } from "@tauri-apps/api/core";
 import type { EnterpriseStoryItem, SaveStoryPayload } from "../types";
 import { useI18n } from "../i18n";
-import { readDraft, useDraftRecovery, type Draft } from "./useDraftRecovery";
+import { readDraft, readPosition, useDraftRecovery, type Draft } from "./useDraftRecovery";
 
 export function useSceneEditor(record: (story: EnterpriseStoryItem) => void) {
   const { t } = useI18n();
@@ -33,7 +33,7 @@ export function useSceneEditor(record: (story: EnterpriseStoryItem) => void) {
     return currentTitle.value !== saved.title || currentCategory.value !== saved.category ||
       currentContent.value !== saved.content;
   });
-  const checkpoint = useDraftRecovery(draft, isDirty);
+  const { checkpoint, recoveryFailed } = useDraftRecovery(draft, isDirty);
   let session = 0;
   let pending: Promise<boolean> | undefined;
 
@@ -67,7 +67,9 @@ export function useSceneEditor(record: (story: EnterpriseStoryItem) => void) {
     const original = saved && records.find((item) => item.id === saved.id);
     if (!saved || (original && original.content === saved.content &&
         original.title === saved.title && original.category === saved.category)) {
-      openScene(projectId, records[0]);
+      const last = readPosition();
+      const previous = last?.projectId === projectId ? records.find((item) => item.id === last.id) : undefined;
+      openScene(projectId, original || previous || records[0]);
       return false;
     }
     openScene(projectId, original && original.revision === saved.revision ? original : undefined);
@@ -138,6 +140,6 @@ export function useSceneEditor(record: (story: EnterpriseStoryItem) => void) {
   return {
     activeId, currentTitle, currentContent, currentCategory, currentRevision,
     activeOperator, isDirty, saving, syncError, conflicted, project,
-    openBook, openScene, openDraft, save, checkpoint, keepCopy,
+    openBook, openScene, openDraft, save, checkpoint, keepCopy, recoveryFailed,
   };
 }

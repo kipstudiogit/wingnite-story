@@ -19,6 +19,7 @@ export const esLocale: TranslationDictionary = {
     saveBefore: "¿Guardar los cambios antes de continuar?",
     saveCopy: "Guardar una copia",
     conflictCopy: "La escena ha cambiado. ¿Guardar los cambios en otra escena?",
+    recoveryFailed: "Copia local no disponible. Guarda la escena manualmente.",
     draftRecovered: "Borrador recuperado",
     loadError: "No se pudo abrir el libro",
     cancel: "Cancelar",

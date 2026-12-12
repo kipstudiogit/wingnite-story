@@ -96,7 +96,7 @@ export function useEnterpriseStory() {
 
     const payload: SaveStoryPayload = {
       id: story.id,
-      projectId: story.projectId || fallbackProjectId,
+      projectId: story.projectId,
       title: story.title.trim() || t("studio.defaultSceneTitle"),
       content: story.content,
       category: story.category.trim() || t("studio.defaultCategory"),

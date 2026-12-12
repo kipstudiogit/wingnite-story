@@ -28,6 +28,9 @@ export function useSceneSave(
   }
 
   async function saveNow() {
+    if (!editor.activeId.value && !editor.isDirty.value && !editor.saving.value) {
+      editor.currentTitle.value = t("studio.defaultSceneTitle");
+    }
     if (editor.conflicted.value) {
       const copy = await requestConfirm({
         title: t("common.saveCopy"),
@@ -58,6 +61,10 @@ export function useSceneSave(
       changing.value = false;
     }
   }
+
+  watch(editor.recoveryFailed, (failed) => {
+    if (failed) notify(t("common.recoveryFailed"), "error");
+  });
 
   watch([editor.currentTitle, editor.currentCategory, editor.currentContent, editor.isDirty, interval], () => {
     clearTimeout(timer);
